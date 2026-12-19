@@ -17,7 +17,10 @@
 # Cost guards. On Azure a machine that shuts itself down is still billed until it is
 # deallocated, so every machine has an identity that may manage machines in this resource
 # group (and nothing outside it) and calls the Azure API to deallocate itself: when idle for 60 minutes, 10 minutes after the last
-# experiment, and MAX_HOURS after each start.
+# experiment, and MAX_HOURS after each start. guards.sh adds limits that do not depend on the
+# machines: Azure's own daily shutdown, a spending cap checked by `up` and `start`, budget e-mails.
+#   pqc-azure.sh budget                create or update the budget e-mails (free)
+#   pqc-azure.sh spend                 upper estimate of what this script has spent
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -31,6 +34,7 @@ AZ=(az)
 
 die() { echo "error: $*" >&2; exit 1; }
 load_state() { [[ -f "$STATE" ]] || die "no testbed; run: $0 up x86|arm|dist"; source "$STATE"; }
+source "$HERE/guards.sh"
 machines() { echo "$SERVERS $CLIENTS"; }
 public_ip() { "${AZ[@]}" vm show -d -g "$GROUP" -n "$1" --query publicIps -o tsv; }
 private_ip() { "${AZ[@]}" vm show -d -g "$GROUP" -n "$1" --query privateIps -o tsv; }
@@ -40,7 +44,7 @@ cmd_check() {
   "${AZ[@]}" account show --query '{subscription:name,state:state}' -o table
   echo "Quota in $LOCATION (used / limit):"
   "${AZ[@]}" vm list-usage -l "$LOCATION" -o tsv --query '[].[localName,currentValue,limit]' \
-    | grep -E '^Total Regional vCPUs|LSv3 Family|Standard Dsv6 Family|DPSv5 Family' \
+    | grep -E '^Total Regional vCPUs|Standard Ddsv6 Family|Standard Dsv6 Family|DPSv5 Family' \
     | awk -F'\t' '{printf "  %-36s %s / %s\n", $1, $2, $3}'
   awk -v s="$PRICE_SERVER" -v x="$PRICE_X86" -v a="$PRICE_ARM" -v n="$PRICE_NODE" 'BEGIN{
     printf "Compute per hour: x86 $%.2f, arm $%.2f, dist $%.2f\n", s+x, s+a, 4*n+2*x}'
@@ -59,6 +63,7 @@ cmd_up() {
   local ip; ip="$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
   [[ "$ip" =~ ^[0-9.]+$ ]] || die "could not find this laptop's public IP"
   [[ -f "$KEY" ]] || ssh-keygen -q -t ed25519 -N '' -f "$KEY" -C pqc-azure
+  open_session "$shape"
   printf 'SHAPE=%q\nSERVERS=%q\nCLIENTS=%q\n' "$shape" "$servers" "$clients" > "$STATE"
 
   "${AZ[@]}" group create -n "$GROUP" -l "$LOCATION" --tags project=pqc-bench -o none
@@ -81,6 +86,7 @@ cmd_up() {
       --os-disk-size-gb "$([[ "$name" == client* ]] && echo "$CLIENT_DISK_GB" || echo 64)" \
       --storage-sku Premium_LRS --os-disk-delete-option Delete --nic-delete-option Delete \
       --assign-identity '[system]' -o none
+    auto_shutdown "$name" || die "no Azure auto-shutdown for $name; run destroy"
   done
   local scope principal
   scope="$("${AZ[@]}" group show -n "$GROUP" --query id -o tsv)"
@@ -179,13 +185,26 @@ cmd_fetch() {
   done
 }
 
-cmd_stop() { load_state; for n in $(machines); do "${AZ[@]}" vm deallocate -g "$GROUP" -n "$n" --no-wait; done; echo "Deallocating."; }
-cmd_start() { load_state; for n in $(machines); do "${AZ[@]}" vm start -g "$GROUP" -n "$n"; done; cmd_status; }
+cmd_stop() {   # waits, so "stopped" is reported only when Azure confirms it
+  load_state
+  local n pid pids=()
+  for n in $(machines); do "${AZ[@]}" vm deallocate -g "$GROUP" -n "$n" & pids+=($!); done
+  for pid in "${pids[@]}"; do wait "$pid" || die "a machine was not deallocated; see: $0 status"; done
+  close_session; cmd_status
+}
+
+cmd_start() {
+  load_state; close_session; open_session "$SHAPE"
+  local n
+  for n in $(machines); do auto_shutdown "$n"; "${AZ[@]}" vm start -g "$GROUP" -n "$n"; done
+  cmd_status
+}
 
 cmd_destroy() {
   echo "This deletes resource group '$GROUP' and everything in it. Run '$0 fetch' first."
   read -r -p "Type 'destroy' to continue: " answer; [[ "$answer" == destroy ]] || die "cancelled"
   "${AZ[@]}" group delete -n "$GROUP" --yes
+  close_session
   rm -f "$STATE"; echo "Resource group deleted: nothing is billed any more."
 }
 
@@ -195,6 +214,7 @@ main() {
     baseline) cmd_baseline ;; run) shift; cmd_run "$@" ;; script) shift; cmd_script "$@" ;;
     logs) cmd_logs ;; fetch) cmd_fetch ;; status) cmd_status ;;
     ssh) load_state; ssh "${SSH_OPTS[@]}" "ubuntu@$(public_ip "${2:-client0}")" ;;
+    budget) cmd_budget ;; spend) echo "$(spend) of $SPEND_CAP USD (upper estimate)" ;;
     stop) cmd_stop ;; start) cmd_start ;; destroy) cmd_destroy ;;
     *) sed -n '2,24p' "$0"; exit 1 ;;
   esac

@@ -152,7 +152,7 @@ def on_page(canv, doc):
         canv.setFont("Body", 7.8)
         canv.setFillColor(MUTED)
         canv.drawString(20 * mm, h - 12 * mm, "Team 12 · PQC Cloud Object Store Benchmark")
-        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.16 · 19 Dec 2026")
+        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.17 · 19 Dec 2026")
         canv.setStrokeColor(RULE)
         canv.setLineWidth(0.4)
         canv.line(20 * mm, h - 13.5 * mm, w - 20 * mm, h - 13.5 * mm)
@@ -232,7 +232,7 @@ story.append(Paragraph("ML-KEM-768 + HKDF-SHA256 + AES-256-GCM envelope encrypti
 story.append(Spacer(1, 16 * mm))
 T([["Field", "Value"],
    ["Project", "Team 12 research paper assignment (4 students)"],
-   ["Document", "Project Source of Truth (SoT), version 1.16 (change log in §1.4)"],
+   ["Document", "Project Source of Truth (SoT), version 1.17 (change log in §1.4)"],
    ["Date", "24 September 2026"],
    ["Supersedes", "Implementation Specification v1.0 (pqc-cloud-implementation.pdf) where they conflict; "
                   "corrects the draft paper (pqc-cloud-object-store-benchmark.pdf)"],
@@ -692,6 +692,26 @@ T([["Version", "Date", "Change", "Status"],
                            "unchanged except for machine types, recorded here. NOT DONE: PUT "
                            "in the native reader, a formal security proof, sender "
                            "authentication.",
+    "Pending team review (§1.3)"],
+   ["1.17", "19 Dec 2026", "CHANGE OF STORAGE SERVER, before any data of batches Q to Z "
+                           "exists. Azure has not granted the quota for the LSv3 machines "
+                           "of v1.16, and the revision is due on 9 January 2027. All "
+                           "batches therefore use Ddsv6 servers: D16ds_v6 (16 vCPU, 64 "
+                           "GiB, local NVMe) for the single-node store and four D8ds_v6 "
+                           "for batch Y. The choice is final: if LSv3 is granted later, it "
+                           "is not used, so that every batch has the same server type. "
+                           "Differences from the plan: 64 GiB of memory instead of 128, "
+                           "and a local disk specified at 720 MB/s read and 360 MB/s write "
+                           "(one disk of two is used). GET runs read 32 objects, at most "
+                           "32 MiB, so they are served from memory either way; PUT "
+                           "throughput may be limited by the disk, and the server's disk "
+                           "writes and CPU are reported with the PUT results. A PUT cell "
+                           "limited by the server is reported as such and is no evidence "
+                           "about the key mechanisms. Configurations, seeds, repetitions "
+                           "and decision rules of v1.16 are unchanged. The testbed is "
+                           "first tried with short runs, which check the software and the "
+                           "automatic shutdown; they are kept but are not part of any "
+                           "result.",
     "Pending team review (§1.3)"]],
   [16, 22, 104, 28])
 
@@ -1455,7 +1475,7 @@ for i, r in enumerate(refs, 1):
 
 out = "source-of-truth.pdf"
 doc = Doc(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm,
-          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.16",
+          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.17",
           author="Team 12", subject="Benchmarking PQC in cloud object stores")
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
 doc.addPageTemplates([PageTemplate(id="p", frames=[frame], onPage=on_page)])
