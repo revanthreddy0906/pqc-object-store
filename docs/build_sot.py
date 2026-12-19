@@ -152,7 +152,7 @@ def on_page(canv, doc):
         canv.setFont("Body", 7.8)
         canv.setFillColor(MUTED)
         canv.drawString(20 * mm, h - 12 * mm, "Team 12 · PQC Cloud Object Store Benchmark")
-        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.17 · 19 Dec 2026")
+        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.18 · 19 Dec 2026")
         canv.setStrokeColor(RULE)
         canv.setLineWidth(0.4)
         canv.line(20 * mm, h - 13.5 * mm, w - 20 * mm, h - 13.5 * mm)
@@ -232,7 +232,7 @@ story.append(Paragraph("ML-KEM-768 + HKDF-SHA256 + AES-256-GCM envelope encrypti
 story.append(Spacer(1, 16 * mm))
 T([["Field", "Value"],
    ["Project", "Team 12 research paper assignment (4 students)"],
-   ["Document", "Project Source of Truth (SoT), version 1.17 (change log in §1.4)"],
+   ["Document", "Project Source of Truth (SoT), version 1.18 (change log in §1.4)"],
    ["Date", "24 September 2026"],
    ["Supersedes", "Implementation Specification v1.0 (pqc-cloud-implementation.pdf) where they conflict; "
                   "corrects the draft paper (pqc-cloud-object-store-benchmark.pdf)"],
@@ -712,6 +712,20 @@ T([["Version", "Date", "Change", "Status"],
                            "first tried with short runs, which check the software and the "
                            "automatic shutdown; they are kept but are not part of any "
                            "result.",
+    "Pending team review (§1.3)"],
+   ["1.18", "19 Dec 2026", "The optional remote key service of v1.16 WILL be measured "
+                           "(batch KMS; reviewer 1, comment 13). Written while batch Q was "
+                           "running and before any KMS data exists. On the x86 client, one "
+                           "operation at a time: RSA-OAEP-256 unwrap of a 32-byte secret "
+                           "with a 3072-bit key in the process, the same with a software- "
+                           "protected key that stays in Azure Key Vault (standard tier, "
+                           "same region), and a vault request without an RSA operation. 10 "
+                           "repetitions of 200 operations each, random order within a "
+                           "repetition, one open TLS connection. Reported: median, p95 and "
+                           "p99 of each, and the remote minus local median. Descriptive, "
+                           "no hypothesis test. Throughput under concurrency is not "
+                           "measured, because the service limits request rates. It is not "
+                           "run while another batch is running.",
     "Pending team review (§1.3)"]],
   [16, 22, 104, 28])
 
@@ -1475,7 +1489,7 @@ for i, r in enumerate(refs, 1):
 
 out = "source-of-truth.pdf"
 doc = Doc(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm,
-          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.17",
+          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.18",
           author="Team 12", subject="Benchmarking PQC in cloud object stores")
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
 doc.addPageTemplates([PageTemplate(id="p", frames=[frame], onPage=on_page)])
