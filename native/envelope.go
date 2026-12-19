@@ -13,6 +13,7 @@ import (
 	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/hkdf"
+	"crypto/hpke"
 	"crypto/mlkem"
 	"crypto/sha256"
 	"crypto/sha3"
@@ -39,6 +40,9 @@ type Keys struct {
 	XwingM  *mlkem.DecapsulationKey768
 	XwingX  *ecdh.PrivateKey
 	XwingPK []byte // X25519 public key of the X-Wing recipient
+	HPKE    map[string]hpke.PrivateKey
+	// Circl, when set, recovers B2 and P1 secrets with CIRCL instead of the standard library.
+	Circl *circlKeys
 }
 
 func NewKeys(x25519SK, mlkemSeed, xwingSeed []byte) (*Keys, error) {
@@ -61,6 +65,9 @@ func NewKeys(x25519SK, mlkemSeed, xwingSeed []byte) (*Keys, error) {
 		return nil, err
 	}
 	k.XwingPK = k.XwingX.PublicKey().Bytes()
+	if k.HPKE, err = newHPKEKeys(x25519SK, mlkemSeed, xwingSeed); err != nil {
+		return nil, err
+	}
 	return k, nil
 }
 
@@ -93,6 +100,9 @@ func b64(s string) ([]byte, error) {
 }
 
 func (k *Keys) recover(mode string, keCT []byte) ([]byte, error) {
+	if k.Circl != nil {
+		return k.Circl.recover(mode, keCT)
+	}
 	switch mode {
 	case "B2":
 		pub, err := ecdh.X25519().NewPublicKey(keCT)
@@ -133,6 +143,9 @@ func (k *Keys) recover(mode string, keCT []byte) ([]byte, error) {
 // Open verifies and decrypts one object and returns the SHA-256 of its plaintext (the Python
 // benchmark also hashes what it reads) and the plaintext length.
 func (k *Keys) Open(mode string, manifestBytes, data []byte) ([32]byte, int, error) {
+	if _, ok := hpkeModes[mode]; ok {
+		return k.openHPKE(mode, manifestBytes, data)
+	}
 	var none [32]byte
 	var m manifest
 	if err := json.Unmarshal(manifestBytes, &m); err != nil {

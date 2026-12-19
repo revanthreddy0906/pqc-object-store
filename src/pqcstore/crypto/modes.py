@@ -17,6 +17,14 @@ establishment alone.
                               1,088 bytes, so the manifest is as large as P1's (SoT v1.11)
     N1  ML-KEM-768 session    one encapsulation per bounded session root (session.py)
 
+Added for the journal revision (variants.py, SoT v1.16):
+    F<c><a><m>                factorial control on ML-KEM-768 decapsulation: c = 1 or 4 foreign
+                              calls, a = 0/1 allocation of a KEM object, m = 0/1 padded manifest
+    O1  ML-KEM-768, OpenSSL   the same algorithm from another library (pyca)
+    S2  X25519, libsodium     the same algorithm from another library (PyNaCl)
+    K5, K10                   ML-KEM-512 and ML-KEM-1024 (liboqs, one call, as H1)
+    R3  RSA-OAEP-3072-SHA256  as R1 with a 3072-bit key
+
 Keys are carried as bytes so they can be passed to worker processes; parsed
 key objects are cached per process.
 """
@@ -33,7 +41,7 @@ from functools import lru_cache
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa, x25519
 
-from pqcstore.crypto import mlkem, xwing
+from pqcstore.crypto import mlkem, variants, xwing
 from pqcstore.crypto.chunked_aead import IntegrityError
 
 MASTER_KEY_BYTES = 32
@@ -50,6 +58,9 @@ class RecipientPublic:
     x25519: bytes | None = None      # raw 32-byte public key
     master_key: bytes | None = None  # B1 is symmetric: the sender holds the key too
     xwing: bytes | None = None       # X-Wing encapsulation key (ML-KEM-768 ek || X25519 pk)
+    mlkem512: bytes | None = None
+    mlkem1024: bytes | None = None
+    rsa3072: bytes | None = None     # SubjectPublicKeyInfo (DER)
 
 
 @dataclass(frozen=True)
@@ -59,30 +70,52 @@ class RecipientPrivate:
     x25519: bytes | None = None      # raw 32-byte private key
     master_key: bytes | None = None
     xwing: bytes | None = None       # X-Wing decapsulation key: the 32-byte seed
+    mlkem_seed: bytes | None = None  # the 64-byte seed of `mlkem`, for libraries that take seeds
+    mlkem512: bytes | None = None
+    mlkem1024: bytes | None = None
+    rsa3072: bytes | None = None     # PKCS#8 (DER)
+
+
+def _rsa_public_der(key: rsa.RSAPrivateKey) -> bytes:
+    return key.public_key().public_bytes(serialization.Encoding.DER,
+                                         serialization.PublicFormat.SubjectPublicKeyInfo)
+
+
+def _rsa_private_der(key: rsa.RSAPrivateKey) -> bytes:
+    return key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption())
 
 
 def generate_recipient() -> tuple[RecipientPublic, RecipientPrivate]:
     """Key material for every mode. RSA-4096 generation takes ~0.3 s: never time it."""
-    kem = mlkem.generate_keypair()
+    kem_seed = os.urandom(variants.SEED_BYTES)
+    kem = variants.keypair_from_seed(kem_seed)
+    kem512, kem1024 = variants.generate("ML-KEM-512"), variants.generate("ML-KEM-1024")
     rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=RSA_BITS)
+    rsa3072_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     x_key = x25519.X25519PrivateKey.generate()
     master = os.urandom(MASTER_KEY_BYTES)
     xwing_public, xwing_seed = xwing.generate_keypair()
     public = RecipientPublic(
         mlkem=kem.public_key,
-        rsa=rsa_key.public_key().public_bytes(serialization.Encoding.DER,
-                                              serialization.PublicFormat.SubjectPublicKeyInfo),
+        rsa=_rsa_public_der(rsa_key),
         x25519=x_key.public_key().public_bytes_raw(),
         master_key=master,
         xwing=xwing_public,
+        mlkem512=kem512.public_key,
+        mlkem1024=kem1024.public_key,
+        rsa3072=_rsa_public_der(rsa3072_key),
     )
     private = RecipientPrivate(
         mlkem=kem.private_key,
-        rsa=rsa_key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
-                                  serialization.NoEncryption()),
+        rsa=_rsa_private_der(rsa_key),
         x25519=x_key.private_bytes_raw(),
         master_key=master,
         xwing=xwing_seed,
+        mlkem_seed=kem_seed,
+        mlkem512=kem512.private_key,
+        mlkem1024=kem1024.private_key,
+        rsa3072=_rsa_private_der(rsa3072_key),
     )
     return public, private
 
@@ -192,6 +225,32 @@ class Mode:
 
 HKDF, AEAD = "HKDF-SHA256", "AES-256-GCM"
 
+
+def _factorial(calls: int, allocate: bool, padded: bool) -> Mode:
+    """One cell of the 2 x 2 x 2 control on ML-KEM-768 decapsulation (variants.py)."""
+    def establish(pub: RecipientPublic) -> tuple[bytes, bytes]:
+        ct, secret = mlkem.encapsulate_direct(_require(pub.mlkem, "ML-KEM"), False)
+        return (variants.pad(ct) if padded else ct), secret
+
+    def recover(priv: RecipientPrivate, ct: bytes) -> bytes:
+        return variants.decapsulate_factorial(_require(priv.mlkem, "ML-KEM"),
+                                              variants.unpad(ct) if padded else ct, calls,
+                                              allocate)
+
+    return Mode(f"F{calls}{int(allocate)}{int(padded)}", "ML-KEM-768",
+                mlkem.CIPHERTEXT_BYTES + (variants.PAD_BYTES if padded else 0), HKDF, AEAD,
+                key_id=lambda pub: _id(_require(pub.mlkem, "ML-KEM")),
+                establish=establish, recover=recover)
+
+
+def _parameter_set(mode: str, name: str, field: str) -> Mode:
+    return Mode(mode, name, variants.PARAMETER_SETS[name][2], HKDF, AEAD,
+                key_id=lambda pub: _id(_require(getattr(pub, field), name)),
+                establish=lambda pub: variants.encapsulate(name, _require(getattr(pub, field),
+                                                                          name)),
+                recover=lambda priv, ct: variants.decapsulate(
+                    name, _require(getattr(priv, field), name), ct))
+
 MODES: dict[str, Mode] = {m.name: m for m in [
     Mode("B0", "none", 0, "none", "none",
          key_id=lambda pub: "none",
@@ -244,6 +303,24 @@ MODES: dict[str, Mode] = {m.name: m for m in [
          key_id=lambda pub: _id(_require(pub.mlkem, "ML-KEM")),
          establish=_needs_session,
          recover=lambda priv, ct: mlkem.decapsulate(_require(priv.mlkem, "ML-KEM"), ct)),
+    # Journal revision (SoT v1.16): see variants.py.
+    *(_factorial(calls, allocate, padded)
+      for calls in (1, 4) for allocate in (False, True) for padded in (False, True)),
+    Mode("O1", "ML-KEM-768", mlkem.CIPHERTEXT_BYTES, HKDF, AEAD,
+         key_id=lambda pub: _id(_require(pub.mlkem, "ML-KEM")),
+         establish=lambda pub: variants.openssl_encapsulate(_require(pub.mlkem, "ML-KEM")),
+         recover=lambda priv, ct: variants.openssl_decapsulate(
+             _require(priv.mlkem_seed, "ML-KEM seed"), ct)),
+    Mode("S2", "X25519", X25519_BYTES, HKDF, AEAD,
+         key_id=lambda pub: _id(_require(pub.x25519, "X25519")),
+         establish=lambda pub: variants.sodium_send(_require(pub.x25519, "X25519")),
+         recover=lambda priv, ct: variants.sodium_receive(_require(priv.x25519, "X25519"), ct)),
+    _parameter_set("K5", "ML-KEM-512", "mlkem512"),
+    _parameter_set("K10", "ML-KEM-1024", "mlkem1024"),
+    Mode("R3", "RSA-OAEP-3072-SHA256", 3072 // 8, HKDF, AEAD,
+         key_id=lambda pub: _id(_require(pub.rsa3072, "RSA-3072")),
+         establish=lambda pub: _rsa_send(_require(pub.rsa3072, "RSA-3072")),
+         recover=lambda priv, ct: _rsa_receive(_require(priv.rsa3072, "RSA-3072"), ct)),
 ]}
 
 

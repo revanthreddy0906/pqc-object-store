@@ -30,13 +30,16 @@ import socket
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import psutil
 import yaml
 
+from pqcstore.benchmark.peers import MinioByteStore, Peers
 from pqcstore.benchmark.records import RAW, compress_raw, sha256_file
 from pqcstore.crypto.modes import MODES, RecipientPrivate, RecipientPublic, generate_recipient
 
@@ -95,6 +98,7 @@ class RunPlan:
     machine_id: str
     get_objects: tuple[tuple[str, str], ...] = ()
     put_prefix: str = ""
+    gc_enabled: bool = False   # v1.16: keep Python's collector on in the timed window
 
 
 @dataclass
@@ -127,7 +131,7 @@ def _worker(plan: RunPlan, public: RecipientPublic, private: RecipientPrivate, w
     from pqcstore.storage.encrypted_store import EncryptedObjectStore
 
     cell = plan.cell
-    store = minio_store.MinioStore(Settings.from_env(),
+    store = minio_store.MinioStore(Settings.from_env().for_worker(worker_id),
                                    minio_store.benchmark_http_client(threads + 2))
     estore = EncryptedObjectStore(store, part_size=plan.part_size)
     envelope.warm_up(cell.mode, public, private)
@@ -145,7 +149,8 @@ def _worker(plan: RunPlan, public: RecipientPublic, private: RecipientPrivate, w
     # keep the collector off for the timed window (records hold no reference cycles).
     gc.collect()
     gc.freeze()
-    gc.disable()
+    if not plan.gc_enabled:
+        gc.disable()
     ready.put(worker_id)
     go.wait()
     t0 = start_at.value
@@ -299,7 +304,8 @@ def _worker(plan: RunPlan, public: RecipientPublic, private: RecipientPrivate, w
 
 def run_cell(plan: RunPlan, public: RecipientPublic, private: RecipientPrivate, run_dir: Path,
              metrics_url: str | None, max_processes: int | None = None,
-             node_url: str | None = None) -> RunOutcome:
+             node_url: str | None = None,
+             agree_start: Callable[[], float] | None = None) -> RunOutcome:
     from pqcstore.benchmark.samplers import ClientSampler, ServerSampler
 
     cell = plan.cell
@@ -329,7 +335,8 @@ def run_cell(plan: RunPlan, public: RecipientPublic, private: RecipientPrivate, 
     for sampler in samplers:
         sampler.run_id = plan.run_id
         sampler.start()
-    start_at.value = time.time() + 0.5
+    # Several client hosts (peers.py): all of them start this run at one agreed instant.
+    start_at.value = agree_start() if agree_start else time.time() + 0.5
     go.set()
     deadline = time.time() + plan.warmup_s + plan.duration_s + DRAIN_GRACE_S + 600
     for proc in procs:
@@ -408,6 +415,7 @@ class ExperimentConfig:
     get_objects: int = 8
     pool_bytes: int = 64 * 1024 * 1024
     seed: int = 1
+    gc_enabled: bool = False
     max_processes: int | None = None
     min_free_bytes: int = 5 * 2**30  # disk guard for client and server (checked per run)
     # After each run, wait (up to this long) until MinIO stops writing to disk, so that purging
@@ -534,6 +542,10 @@ def run_experiment(config_path: Path, out_root: Path = Path("experiments"),
         "server_metrics_url": config.server_metrics_url,
         "server_node_url": config.server_node_url, "seed": config.seed, "runs": [],
     }
+    peers = Peers.from_env()
+    barrier = MinioByteStore(config.bucket) if peers else None
+    if peers:
+        manifest["peers"] = {"count": peers.count, "peer_id": peers.peer_id}
     outcomes = []
     total = config.repetitions * sum(len(b) for b in blocks)
     def save_manifest() -> None:  # after every run, so an interruption loses nothing
@@ -554,6 +566,8 @@ def run_experiment(config_path: Path, out_root: Path = Path("experiments"),
                     break
                 run_id = f"rep{repetition:02d}-b{block_index:03d}-{cell.label()}"
                 prefix = f"bench/{config.experiment_id}/{stamp}/{run_id}/"
+                if peers:  # hosts may share a second-resolution stamp
+                    prefix += f"h{peers.peer_id}/"
                 get_objects: list[tuple[str, str]] = []
                 started = time.time()
                 try:
@@ -565,10 +579,13 @@ def run_experiment(config_path: Path, out_root: Path = Path("experiments"),
                                    repetition, cell, config.bucket, config.chunk_size,
                                    config.part_size, config.warmup_s, config.duration_s,
                                    config.min_measured_ops, config.pool_bytes, config.seed,
-                                   commit, config_hash, machine_id, tuple(get_objects), prefix)
+                                   commit, config_hash, machine_id, tuple(get_objects), prefix,
+                                   config.gc_enabled)
                     outcome = run_cell(plan, public, private, run_dir,
                                        config.server_metrics_url, config.max_processes,
-                                       config.server_node_url)
+                                       config.server_node_url,
+                                       partial(peers.agree_start, barrier, run_id)
+                                       if peers else None)
                 except Exception as exc:  # noqa: BLE001 - one broken run must not end the experiment
                     outcome = RunOutcome(run_id, [], 0, 0, False,
                                          f"setup/run error: {type(exc).__name__}: {exc}"[:300])

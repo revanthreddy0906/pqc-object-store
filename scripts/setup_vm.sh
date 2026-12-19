@@ -8,12 +8,57 @@
 #   setup_vm.sh baseline SERVER_IP  network baseline from the client
 #   setup_vm.sh run SERVER_IP CONFIG...  run experiments in order, validate each, then stop this VM
 #   setup_vm.sh profile CYCLES [SECONDS]  server: profile MinIO and the disk (perf, bio latency, strace)
+#   setup_vm.sh finish              stop this VM in 10 minutes (after a script that is not `run`)
 #   setup_vm.sh watchdog server|client  (re)install the idle auto-stop
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROLE=${1:?role}
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 export DEBIAN_FRONTEND=noninteractive
+CLOUD="${CLOUD:-$(cat /etc/pqc-cloud 2>/dev/null || echo aws)}"
+
+# Ends billing for this machine. On AWS a shutdown does that; on Azure a machine that shut itself
+# down is still billed, so it asks Azure to deallocate it (its identity may manage machines
+# in this resource group only) and falls back to a shutdown if the request fails.
+install_poweroff() {
+  echo "$CLOUD" | sudo tee /etc/pqc-cloud >/dev/null
+  sudo tee /usr/local/bin/pqc-poweroff >/dev/null <<'SCRIPT'
+#!/usr/bin/env bash
+if [[ "$(cat /etc/pqc-cloud)" == azure ]]; then
+  imds=http://169.254.169.254/metadata
+  id="$(curl -fsS -H Metadata:true "$imds/instance/compute/resourceId?api-version=2021-02-01&format=text")"
+  for _ in 1 2 3; do
+    token="$(curl -fsS -H Metadata:true "$imds/identity/oauth2/token?api-version=2018-02-01&resource=https://management.azure.com/" | jq -r .access_token)"
+    code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" -H 'Content-Length: 0' \
+      "https://management.azure.com$id/deallocate?api-version=2024-07-01")"
+    logger "pqc-poweroff: deallocate returned $code"
+    [[ "$code" == 20[0-9] ]] && exit 0
+    sleep 20
+  done
+fi
+shutdown -h now
+SCRIPT
+  sudo chmod 755 /usr/local/bin/pqc-poweroff
+  if [[ -n "${MAX_HOURS:-}" ]]; then   # hard limit per boot, even if an experiment hangs
+    sudo tee /etc/systemd/system/pqc-limit.service >/dev/null <<'UNIT'
+[Unit]
+Description=Stop this machine (hard time limit)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pqc-poweroff
+UNIT
+    sudo tee /etc/systemd/system/pqc-limit.timer >/dev/null <<UNIT
+[Unit]
+Description=Hard limit of $MAX_HOURS hours per start
+[Timer]
+OnBootSec=${MAX_HOURS}h
+[Install]
+WantedBy=timers.target
+UNIT
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now pqc-limit.timer >/dev/null 2>&1
+  fi
+}
 
 apt_install() {
   # `sudo` drops exported variables, so the non-interactive settings go on the command line.
@@ -30,6 +75,8 @@ setup_server() {
   apt_install docker.io fio iperf3 jq curl
   sudo usermod -aG docker ubuntu
 
+  [[ "$CLOUD" == azure ]] && install_poweroff
+
   install_data_disk_service   # format (if blank) and mount /data now and at every boot
   sudo systemctl start pqc-data-disk
 
@@ -42,13 +89,21 @@ setup_server() {
   echo "$uid" | sudo tee /etc/pqc-minio-uid >/dev/null
   sudo chown -R "$uid" /data
   sudo docker rm -f pqc-minio >/dev/null 2>&1 || true
+  # A distributed store (batch Y) lists every node's directory; one drive per node, and MinIO's
+  # default parity for four drives. A single-node store keeps the image's default command.
+  local volumes=()
+  if [[ -n "${MINIO_VOLUMES_LIST:-}" ]]; then
+    read -r -a volumes <<<"$MINIO_VOLUMES_LIST"
+    sudo mkdir -p /data/pqc && sudo chown "$uid" /data/pqc
+    volumes=(server "${volumes[@]}")
+  fi
   # Host networking: no Docker NAT between the benchmark and the store.
   sudo docker run -d --name pqc-minio --restart unless-stopped --network host \
     -v /data:/data \
     -e MINIO_ROOT_USER=pqcadmin -e MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
     -e MINIO_PROMETHEUS_AUTH_TYPE=public -e MINIO_API_DELETE_CLEANUP_INTERVAL=5s \
-    "$image" >/dev/null
-  for _ in $(seq 60); do curl -fsS http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
+    "$image" "${volumes[@]}" >/dev/null
+  for _ in $(seq 180); do curl -fsS http://127.0.0.1:9000/minio/health/live && break; sleep 1; done
   echo "MinIO $(sudo docker exec pqc-minio minio --version | head -1)"
 
   # Kernel counters of this host (dirty/write-back memory, disk I/O) for the client's sampler
@@ -136,7 +191,7 @@ if [[ "$role" == server ]]; then
   echo "\${bytes:-0}" > \$state/bytes
   (( \${bytes:-0} - last > 10 * 1024 * 1024 )) && busy=1
 else
-  pgrep -f "pqcstore.cli bench" >/dev/null && busy=1
+  pgrep -f "pqcstore.cli bench|pqcnative|setup_vm.sh" >/dev/null && busy=1
 fi
 if (( busy )) || [[ ! -f \$state/changed ]]; then
   echo "\$now" > \$state/changed
@@ -145,7 +200,7 @@ changed=\$(cat \$state/changed 2>/dev/null || echo "\$now")
 up=\$(cut -d. -f1 /proc/uptime)
 if (( now - changed > 3600 && up > 3600 )); then
   logger "pqc-idle-check: idle for 60 minutes, stopping"
-  shutdown -h now
+  if [[ -x /usr/local/bin/pqc-poweroff ]]; then /usr/local/bin/pqc-poweroff; else shutdown -h now; fi
 fi
 EOF
   sudo chmod 755 /usr/local/bin/pqc-idle-check
@@ -173,8 +228,10 @@ setup_client() {
   : "${MINIO_ROOT_PASSWORD:?}" "${SERVER_IP:?}"
   echo "[client] installing packages..."
   apt_install build-essential cmake git python3.12-venv python3.12-dev tmux iperf3 jq curl rsync
+  [[ "$CLOUD" == azure ]] && install_poweroff
   echo "[client] building liboqs and the Python environment..."
   make liboqs venv
+  OQS_INSTALL_PATH="$PWD/.local/liboqs" bash scripts/build_shim.sh
   umask 077
   cat > .env <<EOF
 MINIO_ROOT_USER=pqcadmin
@@ -182,6 +239,7 @@ MINIO_ROOT_PASSWORD=$MINIO_ROOT_PASSWORD
 PQC_S3_ENDPOINT=$SERVER_IP:9000
 PQC_S3_SECURE=false
 PQC_BUCKET=pqc-bench
+PQC_S3_ENDPOINTS=${MINIO_NODES:-}
 EOF
   umask 022
   install_idle_watchdog client
@@ -280,9 +338,14 @@ run_experiments() {
     # A scheduled `shutdown +N` blocks new logins at once; wait in the background instead so
     # the log can still be read during the grace period. A new run cancels this.
     echo "=== done; stopping this VM in 10 minutes (set NO_AUTOSTOP=1 to keep it running)"
-    nohup bash -c 'sleep 600; sudo shutdown -h now' >/dev/null 2>&1 &
-    echo $! > /tmp/pqc-autostop.pid
+    schedule_stop
   fi
+}
+
+schedule_stop() {
+  local off=/usr/local/bin/pqc-poweroff; [[ -x "$off" ]] || off="shutdown -h now"
+  nohup bash -c "sleep 600; sudo $off" >/dev/null 2>&1 &
+  echo $! > /tmp/pqc-autostop.pid
 }
 
 case "$ROLE" in
@@ -292,6 +355,7 @@ case "$ROLE" in
   fio) run_fio ;;
   baseline) run_baseline "${2:-}" ;;
   run) shift; run_experiments "$@" ;;
+  finish) schedule_stop ;;
   profile) run_profile "${2:-}" "${3:-45}" ;;
   *) echo "unknown role $ROLE"; exit 1 ;;
 esac

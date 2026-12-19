@@ -7,7 +7,7 @@ experiment scripts can override anything without editing files.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 
@@ -29,6 +29,11 @@ class Settings:
     s3_secret_key: str
     s3_secure: bool
     bucket: str
+
+    def for_worker(self, worker_id: int) -> Settings:
+        """One node of a distributed store per worker process, round robin (PQC_S3_ENDPOINTS)."""
+        nodes = [n.strip() for n in os.environ.get("PQC_S3_ENDPOINTS", "").split(",") if n.strip()]
+        return replace(self, s3_endpoint=nodes[worker_id % len(nodes)]) if nodes else self
 
     @classmethod
     def from_env(cls, dotenv: Path | None = Path(".env")) -> Settings:

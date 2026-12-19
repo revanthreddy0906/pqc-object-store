@@ -1,0 +1,22 @@
+# Batch Y (SoT v1.16): four storage nodes with erasure coding and two client hosts. The worker
+# count is per host. Every host runs this file; peers.py aligns the runs.
+experiment_id: final-y
+bucket: pqc-bench
+chunk_size: 4194304
+part_size: 8388608
+warmup_s: 5
+duration_s: 20
+settle_max_s: 40         # upper bound; the pause ends when the server's write-back is quiet
+pool_bytes: 67108864
+repetitions: 10
+get_objects: 32
+seed: 20261250
+blocks:
+  - sizes: [65536]
+    concurrency: [128, 500]
+    operations: [get]
+    modes: [B2, P1, P3]
+  - sizes: [65536]
+    concurrency: [128]
+    operations: [put]
+    modes: [B2, P1, P3]

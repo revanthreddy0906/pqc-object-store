@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"runtime/pprof"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -22,20 +23,21 @@ import (
 	"time"
 
 	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
 type fixture struct {
-	X25519SK  string `json:"x25519_sk"`
-	MLKEMSeed string `json:"mlkem_seed"`
-	XwingSeed string `json:"xwing_seed"`
-	Endpoint  string `json:"endpoint"`
-	Bucket    string `json:"bucket"`
-	Size      int    `json:"size"`
-	Objects   map[string][]struct {
-		Manifest string `json:"manifest"`
-		Data     string `json:"data"`
-	} `json:"objects"`
+	X25519SK  string                     `json:"x25519_sk"`
+	MLKEMSeed string                     `json:"mlkem_seed"`
+	XwingSeed string                     `json:"xwing_seed"`
+	Endpoint  string                     `json:"endpoint"`
+	Bucket    string                     `json:"bucket"`
+	Size      int                        `json:"size"`
+	Objects   map[string][]fixtureObject `json:"objects"`
+}
+
+type fixtureObject struct {
+	Manifest string `json:"manifest"`
+	Data     string `json:"data"`
 }
 
 func mustHex(s string) []byte {
@@ -55,7 +57,11 @@ func cpuSeconds() float64 {
 
 func main() {
 	fixturePath := flag.String("fixture", "fixture.json", "file written by native_fixture.py")
-	mode := flag.String("mode", "P1", "B2, P1 or P3")
+	mode := flag.String("mode", "P1", "B2, P1, P3, or the HPKE modes HB2, HP1, HP3")
+	library := flag.String("lib", "std", "std, or circl for B2 and P1")
+	prepare := flag.Int("prepare-hpke", 0, "write this many objects per HPKE mode and add them to the fixture")
+	startAt := flag.Float64("start-at", 0, "Unix time at which the warm-up starts (several hosts)")
+	profile := flag.String("cpuprofile", "", "write a CPU profile of the measured window (never for results)")
 	workers := flag.Int("workers", 128, "concurrent requests")
 	warmup := flag.Duration("warmup", 5*time.Second, "warm-up before the measured window")
 	duration := flag.Duration("duration", 20*time.Second, "measured window")
@@ -74,6 +80,21 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	switch *library {
+	case "std":
+	case "circl":
+		if keys.Circl, err = newCirclKeys(mustHex(fx.X25519SK), mustHex(fx.MLKEMSeed)); err != nil {
+			panic(err)
+		}
+	default:
+		panic("unknown library " + *library)
+	}
+	if *prepare > 0 {
+		if err := prepareHPKE(*fixturePath, keys, &fx, *prepare); err != nil {
+			panic(err)
+		}
+		return
+	}
 	objects := fx.Objects[*mode]
 	if len(objects) == 0 {
 		panic("no fixture objects for mode " + *mode)
@@ -85,12 +106,7 @@ func main() {
 		MaxConnsPerHost:     0,
 		DisableCompression:  true,
 	}
-	client, err := minio.New(fx.Endpoint, &minio.Options{
-		Creds:     credentials.NewStaticV4(os.Getenv("MINIO_ROOT_USER"), os.Getenv("MINIO_ROOT_PASSWORD"), ""),
-		Secure:    false,
-		Transport: transport,
-		Region:    "us-east-1",
-	})
+	client, err := newClient(fx.Endpoint, transport)
 	if err != nil {
 		panic(err)
 	}
@@ -105,6 +121,13 @@ func main() {
 		return io.ReadAll(obj)
 	}
 
+	if *startAt > 0 {
+		at := time.Unix(0, int64(*startAt*1e9))
+		if time.Now().After(at) {
+			panic("start-at is in the past")
+		}
+		time.Sleep(time.Until(at))
+	}
 	begin := time.Now()
 	measureFrom := begin.Add(*warmup)
 	stop := measureFrom.Add(*duration)
@@ -151,9 +174,22 @@ func main() {
 		}(w)
 	}
 	time.Sleep(time.Until(measureFrom))
-	cpu0 := cpuSeconds()
+	if *profile != "" {
+		f, err := os.Create(*profile)
+		if err != nil {
+			panic(err)
+		}
+		defer f.Close()
+		if err := pprof.StartCPUProfile(f); err != nil {
+			panic(err)
+		}
+	}
+	before, cpu0 := readRuntime(), cpuSeconds()
 	time.Sleep(time.Until(stop))
-	cpu1 := cpuSeconds()
+	cpu1, after := cpuSeconds(), readRuntime()
+	if *profile != "" {
+		pprof.StopCPUProfile()
+	}
 	wg.Wait()
 
 	var all []float64
@@ -179,12 +215,14 @@ func main() {
 		"mode": *mode, "workers": *workers, "label": *label, "gomaxprocs": runtime.GOMAXPROCS(0),
 		"size": fx.Size, "window_s": window, "requests": len(all), "failures": failures,
 		"ops_per_s": float64(len(all)) / window, "client_cores": (cpu1 - cpu0) / window,
-		"cpu_ms_per_req": 0.0, "mean_ms": mean, "p50_ms": pct(0.50), "p99_ms": pct(0.99),
+		"cpu_ms_per_req": 0.0, "mean_ms": mean, "p50_ms": pct(0.50), "p95_ms": pct(0.95),
+		"p99_ms": pct(0.99), "p999_ms": pct(0.999), "lib": *library, "gogc": os.Getenv("GOGC"),
 		"started_unix": float64(begin.UnixNano()) / 1e9, "go": runtime.Version(),
 	}
 	if len(all) > 0 {
 		out["cpu_ms_per_req"] = (cpu1 - cpu0) * 1000 / float64(len(all))
 	}
+	after.since(before, window, len(all), out)
 	if e := firstError.Load(); e != nil {
 		out["first_error"] = e
 	}

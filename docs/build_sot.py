@@ -152,7 +152,7 @@ def on_page(canv, doc):
         canv.setFont("Body", 7.8)
         canv.setFillColor(MUTED)
         canv.drawString(20 * mm, h - 12 * mm, "Team 12 · PQC Cloud Object Store Benchmark")
-        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.15 · 13 Oct 2026")
+        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.16 · 19 Dec 2026")
         canv.setStrokeColor(RULE)
         canv.setLineWidth(0.4)
         canv.line(20 * mm, h - 13.5 * mm, w - 20 * mm, h - 13.5 * mm)
@@ -232,7 +232,7 @@ story.append(Paragraph("ML-KEM-768 + HKDF-SHA256 + AES-256-GCM envelope encrypti
 story.append(Spacer(1, 16 * mm))
 T([["Field", "Value"],
    ["Project", "Team 12 research paper assignment (4 students)"],
-   ["Document", "Project Source of Truth (SoT), version 1.15 (change log in §1.4)"],
+   ["Document", "Project Source of Truth (SoT), version 1.16 (change log in §1.4)"],
    ["Date", "24 September 2026"],
    ["Supersedes", "Implementation Specification v1.0 (pqc-cloud-implementation.pdf) where they conflict; "
                   "corrects the draft paper (pqc-cloud-object-store-benchmark.pdf)"],
@@ -605,6 +605,88 @@ T([["Version", "Date", "Change", "Status"],
                            "artifact; a native client shows an implementation-specific cost; "
                            "throughput ratio = inverse CPU-per-request ratio under saturation. "
                            "See the addendum of paper/audit-response.md.",
+    "Pending team review (§1.3)"],
+   ["1.16", "19 Dec 2026", "PRE-REGISTRATION of the journal-revision experiments (batches Q to "
+                           "Z), written after the reviews of Computers and Electrical "
+                           "Engineering (19 Dec 2026) and before any of their data exists. All "
+                           "run on a new testbed: Microsoft Azure, Sweden Central (server "
+                           "L16s_v3 with local NVMe, x86 client D16s_v6, ARM client D16ps_v5 "
+                           "with Ampere Altra, 4-node store on L8s_v3). Processors and network "
+                           "differ from the AWS testbeds, so nothing is pooled with earlier "
+                           "batches; every batch contains its own X25519 (B2) and ML-KEM-768 "
+                           "(P1) runs. Unless stated: 64 KiB objects, closed loop, 5 s "
+                           "warm-up, 20 s measured, randomized complete blocks, paired log "
+                           "ratios, 90% t intervals, alpha 0.05, the stall rule of v1.8 as a "
+                           "sensitivity analysis. RULES. 'Deficit': the 90% interval of a "
+                           "throughput ratio lies below 0.98; 'advantage': above 1.02; "
+                           "'equivalent': TOST at +-5% (+-2% reported too). Q (x86, 10 reps; "
+                           "reviewer 1, comment 4): 2x2x2 factorial on ML-KEM-768 "
+                           "decapsulation, GET at 500 workers and at 1: foreign calls per "
+                           "operation (1 or 4), allocation of a KEM object (no or yes), "
+                           "manifest size (normal or +1,056 ciphertext bytes), with B2 and P1. "
+                           "A C shim allocates inside one call, and empty calls add crossings "
+                           "without allocation. Primary: the three main effects on log "
+                           "throughput at 500 workers, each computed within a repetition and "
+                           "t-tested over repetitions, Holm over the three. Interactions: Holm "
+                           "over four, secondary. P1 against the 4-call, allocating, "
+                           "normal-manifest cell gives the binding's Python layer. If P1/B2 "
+                           "shows no deficit on this client, the factorial is still reported, "
+                           "as effects without a deficit. R (ARM, 10 reps; comment 5): the "
+                           "same eight cells plus B2, P1 and the padded X25519 control C2. "
+                           "'The binding explains the deficit on ARM' if P1/B2 is a deficit "
+                           "and the one-call cell F100/B2 is equivalent at +-2%; 'not "
+                           "replicated' if P1/B2 is not a deficit; otherwise inconclusive. S "
+                           "(ARM, 50 reps; comment 10): P1/B2 for GET at 500 workers and PUT "
+                           "at 128, TOST at +-5%, Holm over two. This is a new test on another "
+                           "ARM processor; the Graviton3 verdicts stand as published. T "
+                           "(native Go reader, 10 reps; comment 3): 1, 2, 4, 8 and 16 cores "
+                           "with 128 workers, and 16 cores with GOGC=800; modes B2, P1, P3. "
+                           "Explanations of anomaly A2 to be told apart: (a) the reader is "
+                           "limited by its own runtime before 0.95 of its cores are busy, "
+                           "supported if deficits accompany higher scheduler waiting time than "
+                           "at cells without deficit; (b) garbage collection, supported if the "
+                           "16-core deficit becomes equivalent at +-2% with GOGC=800. If "
+                           "neither holds, A2 stays open. U (x86 Python, 10 reps; comments 6 "
+                           "and 13): ML-KEM-768 from liboqs through its binding (P1), liboqs "
+                           "with one call (H1) and OpenSSL (O1); X25519 from OpenSSL (B2) and "
+                           "libsodium (S2); ML-KEM-512 (K5), ML-KEM-1024 (K10) and RSA-3072 "
+                           "(R3). GET at 500 and 1 workers, PUT at 1. Primary: the four ratios "
+                           "of {H1, O1} to {B2, S2} at 500 workers, deficit rule. Parameter "
+                           "sets are descriptive. V (native, one core, 10 reps; comment 6, "
+                           "reviewer 2): B2 and P1 from Go's standard library and from CIRCL; "
+                           "standard HPKE (RFC 9180 base mode) with X25519, ML-KEM-768 and "
+                           "X25519+ML-KEM-768 (HB2, HP1, HP3). Primary: HP1/HB2 and CIRCL "
+                           "P1/B2, deficit rule. W (x86, 10 reps; comment 8): no emulation, 5 "
+                           "and 50 ms added round trip, 0.1% and 1% loss per direction, 1 "
+                           "Gbit/s; GET at 500 workers and PUT at 128. Conditions run one "
+                           "after another, so only ratios within a condition are compared. "
+                           "Expectation: any saturated-client deficit shrinks when the network "
+                           "limits. X (x86; reviewer 2): X1, 10-minute open loop at 2,000 "
+                           "requests/s, 70% GET and 30% PUT, garbage collector enabled, 5 "
+                           "reps: ratios of mean and p99 response time and CPU per request, "
+                           "descriptive. X2, GET at 500 workers for 120 s, collector enabled, "
+                           "10 reps: deficit rule, compared with batch Q. Y (comment 7): four "
+                           "MinIO nodes, one drive each, MinIO's default erasure coding, two "
+                           "client hosts started together; GET at 128 and 500 and PUT at 128 "
+                           "workers per host; B2, P1, P3; 10 reps. A run's throughput is the "
+                           "sum over hosts. P1/B2 by TOST at +-5%, Holm over three. Z/ZT (x86, "
+                           "10 reps; comment 12): batch M/MT repeated with mode H1 added. The "
+                           "allocator explanation holds if the largest-to-smallest ratio of "
+                           "mean AES-GCM stage time across modes falls below 1.2 with the "
+                           "fixed mmap threshold and is above 1.2 without it. The one-worker "
+                           "cells of Q and U are used to look at the key-derivation anomaly "
+                           "A1: whether the extra time follows the library (O1 against P1), "
+                           "the manifest size or the call pattern. Exploratory. TAILS (comment "
+                           "11): p95, p99 and p99.9 ratios P1/B2 of all primary cells, from "
+                           "the AWS data already collected. These were computed on 19 Dec 2026 "
+                           "BEFORE this entry, so they are exploratory; the same ratios in the "
+                           "new batches are reported in the same way. A wide 1 MiB GET p99.9 "
+                           "interval on Graviton3 (1.48 [1.03, 2.12]) is already known and "
+                           "will be reported. OPTIONAL: latency of a remote key service (Azure "
+                           "Key Vault, RSA unwrap), descriptive; may be omitted. If the Azure "
+                           "quota is refused, the plan moves to AWS unchanged except for "
+                           "machine types, recorded here. NOT DONE: PUT in the native reader, "
+                           "a formal security proof, sender authentication.",
     "Pending team review (§1.3)"]],
   [16, 22, 104, 28])
 
@@ -1368,7 +1450,7 @@ for i, r in enumerate(refs, 1):
 
 out = "source-of-truth.pdf"
 doc = Doc(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm,
-          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.15",
+          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.16",
           author="Team 12", subject="Benchmarking PQC in cloud object stores")
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
 doc.addPageTemplates([PageTemplate(id="p", frames=[frame], onPage=on_page)])

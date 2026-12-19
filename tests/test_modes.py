@@ -46,6 +46,9 @@ def test_round_trip(keys, identity, mode, size):
 
 @pytest.mark.parametrize("mode,ke_ct_bytes", [
     ("B0", 0), ("B1", 0), ("R1", 512), ("B2", 32), ("C2", 1088), ("P1", 1088), ("H1", 1088), ("G1", 1088), ("P2", 1120), ("P3", 1120),
+    ("F100", 1088), ("F101", 2144), ("F110", 1088), ("F111", 2144),
+    ("F400", 1088), ("F401", 2144), ("F410", 1088), ("F411", 2144),
+    ("O1", 1088), ("S2", 32), ("K5", 768), ("K10", 1568), ("R3", 384),
 ])
 def test_key_establishment_ciphertext_sizes(keys, identity, mode, ke_ct_bytes):
     manifest, _ = encrypt_bytes(keys[0], identity, b"x", CHUNK, mode,

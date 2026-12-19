@@ -1,0 +1,22 @@
+# Batch Q, x86 (SoT v1.16): 2 x 2 x 2 control on ML-KEM-768 decapsulation, foreign calls x object
+# allocation x manifest size, with the unmodified modes B2 and P1.
+experiment_id: final-q
+bucket: pqc-bench
+chunk_size: 4194304
+part_size: 8388608
+warmup_s: 5
+duration_s: 20
+settle_max_s: 40         # upper bound; the pause ends when the server's write-back is quiet
+pool_bytes: 67108864
+repetitions: 10
+get_objects: 32
+seed: 20261220
+blocks:
+  - sizes: [65536]
+    concurrency: [500]
+    operations: [get]
+    modes: [B2, P1, F100, F101, F110, F111, F400, F401, F410, F411]
+  - sizes: [65536]
+    concurrency: [1]
+    operations: [get]
+    modes: [B2, P1, F100, F101, F110, F111, F400, F401, F410, F411]
