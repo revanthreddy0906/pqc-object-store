@@ -1,0 +1,25 @@
+# Trial of the Azure testbed (SoT v1.17): checks the software; supplies no results.
+experiment_id: trial-a
+bucket: pqc-bench
+chunk_size: 4194304
+part_size: 8388608
+warmup_s: 5
+duration_s: 20
+settle_max_s: 40
+pool_bytes: 67108864
+repetitions: 1
+get_objects: 32
+seed: 1
+blocks:
+  - sizes: [65536]
+    concurrency: [500]
+    operations: [get]
+    modes: [B2, P1, F100, F411, C2, H1, O1, S2, K5, K10, R3]
+  - sizes: [65536]
+    concurrency: [128]
+    operations: [put]
+    modes: [B2, P1]
+  - sizes: [1048576]
+    concurrency: [1]
+    operations: [put]
+    modes: [B2, P1]
