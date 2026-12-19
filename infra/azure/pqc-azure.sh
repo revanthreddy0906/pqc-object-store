@@ -171,7 +171,7 @@ cmd_run() {
   echo "Started on $count client(s): $*"
 }
 
-cmd_script() { load_state; [[ -f "$REPO/${1:?script}" ]] || die "no such file: $1"; in_tmux client0 "bash $* ; bash scripts/setup_vm.sh finish"; }
+cmd_script() { load_state; [[ -f "$REPO/${1:?script}" ]] || die "no such file: $1"; in_tmux client0 "{ bash $* ; bash scripts/setup_vm.sh finish ; }"; }
 
 cmd_logs() { load_state; remote client0 "tail -n 40 -f pqc/experiments/bench.log"; }
 
