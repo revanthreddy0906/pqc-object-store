@@ -18,6 +18,7 @@
 \input{generated/numbers.tex}
 \input{generated/revision.tex}
 \input{generated/audit.tex}
+\input{generated/journal.tex}
 
 % One-sentence result statement after each analysis (systems-paper convention).
 \newcommand{\finding}[2]{\par\smallskip\noindent\fbox{\parbox{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}{\small\textbf{Finding~#1.} #2}}\par\smallskip}
@@ -57,8 +58,9 @@ workers, using pre-registered experiments and statistical equivalence tests. ML-
 throughput only when the client's processor was at or near full load, with one unexplained
 exception, and then by \RevHotDeficit{} to \ArmHotDeficit\,\% in our main client. Controlled
 experiments on one processor type traced most of that loss to the way the software library was
-called, and a second, native client showed that the size of the loss depends on the
-implementation. The lasting cost is storage: \RevMetaIntrinsic{} more bytes per object than with
+called: with a single call, ML-KEM was equivalent to classical key exchange within $\pm$2\,\%.
+A second, native client lost \AudNOneMlkemDeficit\,\% on one saturated core, so the size of the
+loss depends on the implementation. The lasting cost is storage: \RevMetaIntrinsic{} more bytes per object than with
 classical key exchange. The
 results cover two clients, one single-node store and one cloud provider.
 \end{abstract}
@@ -116,6 +118,18 @@ one foreign call) through \RevHotDeficit--\ArmHotDeficit\,\% (the same client th
 standard binding) to \AudNOneMlkemDeficit\,\% (a native Go reader on one core). The cost that
 every implementation pays is storage: a larger ciphertext with every object. The observations
 that do not fit this picture are collected in Section~\ref{sec:anomalies}.
+
+That extra computation lowers the throughput of a saturated resource is well known, and we do not
+claim it as a finding. Three things did not follow from it. It does not say which deployments
+saturate the client: with the Python client the loss was confined to small reads at high concurrency. It
+does not say that the algorithm is the cause: on the x86 client the loss came mainly from how a
+library was called: with a different calling path the same algorithm was equivalent to X25519
+within $\pm$2\,\%. And
+it does not say how to establish either point, since a benchmark that reports only a throughput
+difference would have attributed the loss to ML-KEM. The work is empirical: we propose no new
+cryptographic construction or optimization. What we add is the measurement, the controlled
+experiments that separate algorithm, library and ciphertext size, and an analysis plan fixed
+before the confirmatory data.
 
 The contributions are the following.
 \begin{itemize}
@@ -293,6 +307,16 @@ al.~\cite{schroeder2006} show that closed- and open-loop load generators produce
 different behaviour; our open-loop observations are an instance of that result. For equivalence
 we follow the two one-sided tests procedure~\cite{schuirmann1987,lakens2017}.
 
+\subsection{Gaps, Objectives and Contributions}\label{sec:gaps}
+The work reviewed above leaves three gaps. \emph{G1:} no study we found measures a post-quantum
+KEM once per object on a concurrent object-store data path (Table~\ref{tab:gap}). \emph{G2:} studies
+that report a cost do not separate the KEM computation from its larger ciphertext or from the
+software that calls it. \emph{G3:} equality of performance is usually read from overlapping
+intervals or from averages, not tested. Our objectives answer them in turn: to measure the cost
+per object and find the conditions under which it reaches throughput (contribution C1); to identify
+its cause by controlled experiments (C2); to test equivalence against a margin fixed in advance
+(C1); and to quantify the storage cost that remains in every implementation (C3).
+
 \section{Design and Threat Model}\label{sec:design}\label{sec:n1design}\label{sec:hpke}
 The network and the object store are honest-but-curious for confidentiality and potentially
 malicious for integrity: an adversary may read, replace, delete, reorder or replay stored
@@ -468,6 +492,58 @@ Out of scope & -- & Availability, traffic analysis, compromised endpoints, delet
 \end{table*}
 
 \section{Implementation and Methodology}\label{sec:method}
+Figure~\ref{fig:workflow} gives the order of the work, and the rest of this section follows it: the
+implementation (Section~\ref{sec:impl}), the testbeds and workloads (Section~\ref{sec:campaigns}) and the
+statistical analysis (Section~\ref{sec:tost}). Table~\ref{tab:parameters} lists the parameters held
+constant and the assumptions the results rest on.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+  stagebox/.style={draw, rounded corners=2pt, align=center, text width=2.75cm, minimum height=1.25cm, inner sep=3pt},
+  arr/.style={-{Latex[length=2mm]}, thick}, node distance=0.55cm]
+\node[stagebox, fill=blue!6] (plan) {\textbf{1. Plan}\\cells, test, margin and rules pushed before the data};
+\node[stagebox, right=of plan] (bed) {\textbf{2. Testbed}\\provision, tests, network and disk baselines};
+\node[stagebox, right=of bed, fill=orange!8] (run) {\textbf{3. Runs}\\randomized blocks; fixtures, warm-up, timed window, pause};
+\node[stagebox, right=of run] (val) {\textbf{4. Validate}\\checksums, schema, timers, sessions};
+\node[stagebox, right=of val] (stat) {\textbf{5. Test}\\paired ratios, TOST, Holm, sensitivity};
+\node[stagebox, right=of stat, fill=green!6] (why) {\textbf{6. Explain}\\stage timers, controls that change one factor};
+\draw[arr] (plan) -- (bed); \draw[arr] (bed) -- (run); \draw[arr] (run) -- (val);
+\draw[arr] (val) -- (stat); \draw[arr] (stat) -- (why);
+\draw[arr] (why.south) -- ++(0,-0.45) -| node[pos=0.25, fill=white, inner sep=2pt] {an unexplained result leads to a new registered experiment} (plan.south);
+\end{tikzpicture}}
+\caption{Workflow of the study. Every table and figure is produced by step 5 or 6 from validated runs.}
+\label{fig:workflow}
+\end{figure*}
+
+\begin{table}[t]
+\caption{Fixed parameters of the confirmatory campaign, and assumptions}
+\label{tab:parameters}
+\centering\footnotesize
+\begin{tabular}{p{2.75cm}p{5.1cm}}
+\toprule
+Parameter & Value \\
+\midrule
+Warm-up, timed window & 5\,s, 20\,s \\
+Repetitions & 10; 20 at the knee cell; 50 in \lab{Power-PUT} \\
+Processes, threads & $\min(N,16)$ processes, $N$ threads in total \\
+Chunk size, upload part size & 4\,MiB, 8\,MiB \\
+Objects read by a GET run & 32, written before the run \\
+Pause between runs & until the server is quiet, at most 40\,s \\
+Garbage collection & Python's collector off in the timed window \\
+Margin, test level & $\pm$5\,\%, $\alpha=0.05$, Holm over 8 cells \\
+\midrule
+Assumption & Where it is examined \\
+\midrule
+Runs, not requests, are independent & Section~\ref{sec:campaigns} \\
+Mean log ratios are near normal & bootstrap check, Section~\ref{sec:primary} \\
+Modes meet the same store state & shuffled blocks, Section~\ref{sec:validity} \\
+ML-KEM, HKDF and AES-GCM are secure & taken as given, Table~\ref{tab:claims} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Implementation}\label{sec:impl}
 Figure~\ref{fig:arch} shows the system and Table~\ref{tab:components} its components. The client,
 harness and analysis are written in Python~\PythonVersion; the project comprises \LocTotal{}
@@ -754,13 +830,20 @@ interval for estimation. A cell whose 90\,\% interval lies wholly outside the bo
 difference''.
 
 The margin of five percent is our smallest effect of interest and was fixed in advance, as the
-margin the exploratory campaign had already used. Its practical meaning is a provisioning one: a
+margin the exploratory campaign had already used. It is an engineering choice, not a published
+service-level objective, and we know of no general one for object stores. Its
+practical meaning is a provisioning one: a
 5\,\% loss of capacity raises utilization by the same factor, so a deployment planned at or
 below \RevMarginUtil{} of peak throughput stays under the stability boundary we measure for
 this store (supplementary material) and needs no additional capacity. That argument uses a result of this
-study and was made after the fact; an operator with a tighter target needs a tighter margin,
-which is why we report sensitivity at $\pm$2\,\% and $\pm$10\,\%
-\cite{lakens2017}.
+study and was made after the fact. In a closed loop the margin also bounds mean latency: with a
+fixed number of workers, mean response time is the number of workers divided by throughput, so a
+5\,\% loss of throughput is a 5\,\% longer mean response. It does not bound tail latency, on which
+objectives for interactive services are usually written. A service with such an objective should
+not rely on the $\pm$5\,\% verdict: it needs the tail ratios of Table~\ref{tab:tails} and a tighter
+margin, which is why we also report sensitivity at $\pm$2\,\% and $\pm$10\,\%
+\cite{lakens2017}. The saturated cell passes at $\pm$5\,\% on x86 and fails at $\pm$2\,\% on
+both architectures.
 
 The pre-registered hypothesis is the ratio P1/B2 in eight
 closed-loop cells chosen before the campaign: 64\,KiB GET at 128 and 500 workers; 64\,KiB PUT at
@@ -798,8 +881,12 @@ ratio of their client CPU per request,
 \[\frac{X_a}{X_b}=\frac{c_b}{c_a}.\]
 This is an accounting identity, not an empirical finding and not a model with free parameters:
 evaluated on the runs it describes, its error measures only how equal the core counts of the two
-modes are. We use it as a method, in two ways. It localizes a throughput difference: if the
-identity holds, the difference has no source other than client CPU. And it gives an operator a
+modes are. We use it in two ways. It localizes a throughput difference: if the
+identity holds, the difference appears as client CPU per request and not as idle time. It does not say
+what caused the extra CPU, and it is not evidence of cause: any change that raises CPU per request
+satisfies it equally well. Statements about cause in this paper rest on the controlled experiments of
+Section~\ref{sec:mechanism}, in which one factor is changed at a time, and not on the identity. Second,
+it gives an operator a
 procedure: measure CPU per request for the current and the candidate mode on the real client,
 check whether the client is saturated, and read off the expected change.
 
@@ -820,7 +907,8 @@ applying it to the other experiments was decided afterwards and is exploratory
 
 The identity becomes a prediction only when applied to data it
 was not computed from. We did that once, with a ratio fixed before two follow-up experiments;
-it missed (Section~\ref{sec:mechanism}).
+it missed (Section~\ref{sec:mechanism}). A ratio measured in one experiment should therefore not be
+carried over to another.
 
 There were five deviations from the pre-registration.
 (1) The first attempt at \lab{Primary-x86} (batch E) was cut off after 134 of 300 runs when an account-level spending
@@ -1018,6 +1106,25 @@ Table~\ref{tab:cpuprimary} gives the ratio of client CPU per request. Its interv
 \RevCpuPrimaryExcl{} x86 and \ArmCpuPrimaryExcl{} ARM cells. On 64\,KiB GET ML-KEM needs more
 CPU than X25519; on 64\,KiB PUT it needs slightly less, as its encapsulation is cheaper than
 X25519's ephemeral key generation and exchange.
+
+Equal throughput does not imply equal tail latency, so Table~\ref{tab:tails} gives the ratios of the
+95th, 99th and 99.9th latency percentiles. This analysis was added for this revision and is
+exploratory. In the saturated cell the
+ratios lie between \JrTailHotLo{} and \JrTailHotHi{} on the two architectures, a smaller difference than
+in throughput. Over all \JrTailTotal{} ratios the interval lies above 1 in \JrTailAbove{} and below 1 in
+\JrTailBelow. The largest is the 99.9th percentile of 1\,MiB GET on ARM, \JrTailWorst{} (90\,\% CI
+\JrTailWorstCI): its interval is too wide to size the effect, but it does not support a
+claim of equal service quality for that workload at that percentile. For most cells beyond 64\,KiB GET the
+intervals at the 99.9th percentile are wider than $\pm$5\,\%, so these data neither show nor exclude
+a difference there.
+
+\begin{table*}[t]
+\caption{Tail latency in the primary cells: paired ratio ML-KEM-768/X25519 of the 95th, 99th and 99.9th percentile of request latency, with 90\,\% intervals (exploratory, unadjusted). Above 1, ML-KEM is slower.}
+\label{tab:tails}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{\input{generated/tab-tails.tex}}
+\end{table*}
 
 The verdicts were checked for sensitivity to the test, the margin and stalled runs. A percentile bootstrap reproduces the unadjusted $t$-based verdict in
 \RevBootAgree{} of \RevBootTotal{} cells; the exception is the ARM client-bound cell, whose

@@ -7,6 +7,10 @@ Usage: python paper/tools/restructure_pass2.py > paper/main.tex
 import subprocess
 import sys
 
+if "--retired" not in sys.argv:
+    sys.exit("retired: main.tex is edited directly since the journal revision (19 Dec 2026); "
+             "running this would discard those edits")
+
 BASE = subprocess.run(["git", "show", "q1-pass2-baseline:paper/main.tex"], capture_output=True,
                       text=True, check=True).stdout.split("\n")
 SUPP = r"\TODO{confirm supplementary file contains queueing protocol, results and Appendix A}"
