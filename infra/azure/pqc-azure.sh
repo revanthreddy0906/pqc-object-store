@@ -27,6 +27,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 source "$HERE/config.env"
 STATE="$HERE/state.env"            # git-ignored
+[[ "$GROUP" == pqc-bench ]] || STATE="$HERE/state-$GROUP.env"
 KEY="$HOME/.ssh/pqc-azure"
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ConnectTimeout=15)
 export AZURE_CORE_ONLY_SHOW_ERRORS=true PYTHONWARNINGS=ignore

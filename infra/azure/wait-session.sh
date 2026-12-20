@@ -6,7 +6,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 SESSION=${1:?session}; AZ_SH=infra/azure/pqc-azure.sh; KEY="$HOME/.ssh/pqc-azure"
 export AZURE_CORE_ONLY_SHOW_ERRORS=true
-host="$(az vm show -d -g pqc-bench -n client0 --query publicIps -o tsv)"
+host="$(az vm show -d -g "${PQC_GROUP:-pqc-bench}" -n client0 --query publicIps -o tsv)"
 remote() { ssh -i "$KEY" -o ConnectTimeout=15 -o BatchMode=yes "ubuntu@$host" "$@"; }
 
 for _ in $(seq 200); do          # 200 x 3 minutes = 10 hours
@@ -21,7 +21,7 @@ for _ in $(seq 200); do          # 200 x 3 minutes = 10 hours
     done
     echo "FETCH FAILED: the machines stop by themselves; their disks keep the results"; exit 1
   fi
-  state="$(az vm show -d -g pqc-bench -n client0 --query powerState -o tsv 2>/dev/null)"
+  state="$(az vm show -d -g "${PQC_GROUP:-pqc-bench}" -n client0 --query powerState -o tsv 2>/dev/null)"
   if [[ -n "$state" && "$state" != "VM running" ]]; then echo "CLIENT STOPPED EARLY: $state"; exit 1; fi
   sleep 180
 done
