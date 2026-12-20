@@ -52,3 +52,4 @@ infra/azure/spend.tsv
 
 # replies to reviewers (confidential)
 paper/revision/
+paper/elsevier/revision-summary.tex

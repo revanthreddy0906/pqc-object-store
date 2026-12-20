@@ -12,9 +12,9 @@ not used, because an author can set them freely.
 | v1.11 | Batch J (padded-manifest control) with its decision rule; batch K (64 KiB PUT, 50 repetitions) | `7741ece` | 2026-10-13 05:16:05 | Batch J: 2026-10-13 05:31:22 |
 | v1.12 | Batch L (binding controls H1, G1) with its decision rule; predictions for the CPU decomposition | `f0c6b77` | 2026-10-13 05:36:24 | Batch L: after batches J and K |
 | v1.13 | Diagnostic batches M and MT (allocator hypothesis); disclosure of overlapping transfers | `a21babe` | 2026-10-13 (see activity log) | Batches M, MT: after batch L |
-| v1.16 | Journal-revision experiments, batches Q–Z, with their decision rules | `8e4772d` | 2026-12-19 (see activity log) | Batch Q: 2026-12-19 17:32:37; T and V: 2026-12-19 21:36:17; R: 2026-12-20 09:02:43; S: 2026-12-20 10:02:32; Y: 2026-12-20 13:26:19 |
-| v1.17 | Storage server changed to Ddsv6 for all of batches Q–Z (quota for LSv3 not granted); rules unchanged | `48be67d` | 2026-12-19 (see activity log) | As v1.16 |
-| v1.18 | Batch KMS: remote key service compared with local RSA-3072, descriptive | `3cefd69` | 2026-12-19 (see activity log) | Batch KMS: 2026-12-20 01:01:01 |
+| v1.16 | Journal-revision experiments, batches Q–Z, with their decision rules | `8e4772d` | 2026-12-19 13:49:54 | Batch Q: 2026-12-19 17:32:37; T and V: 2026-12-19 21:36:17; R: 2026-12-20 09:02:43; S: 2026-12-20 10:02:32; Y: 2026-12-20 13:26:19 |
+| v1.17 | Storage server changed to Ddsv6 for all of batches Q–Z (quota for LSv3 not granted); rules unchanged | `48be67d` | 2026-12-19 16:10:14 | As v1.16 |
+| v1.18 | Batch KMS: remote key service compared with local RSA-3072, descriptive | `3cefd69` | 2026-12-19 17:44:43 | Batch KMS: 2026-12-20 01:01:01 |
 
 The next commit splits the v1.16 entry over several table rows, because it was too long for one
 row of the PDF. Its words are unchanged.

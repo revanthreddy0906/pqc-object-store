@@ -36,7 +36,10 @@ def between(text, start, end, new):
 HIGHLIGHTS = [line[2:].strip().replace("%", r"\,\%").replace(" \\,", r"\,")
               for line in (PAPER / "submission/highlights.md").read_text().splitlines()
               if line.startswith("- ")]
-FRONT = r"""\begin{frontmatter}
+# The editor asks for a description of the changes at the front of the revised paper. It quotes the
+# review, so revision-summary.tex is not in the repository.
+FRONT = r"""\InputIfFileExists{revision-summary.tex}{}{}
+\begin{frontmatter}
 
 \title{Benchmarking Post-Quantum Key Encapsulation in S3-Compatible Object Storage under Client Concurrency}
 
@@ -96,7 +99,8 @@ for name in ("Revanth", "Lingala", "Chaitanya", "Gangadhara", "Srujan", "Saartha
 OUT.mkdir(exist_ok=True)
 for f in OUT.iterdir():
     if f.is_file() and not f.name.startswith(".") and (f.name != BST.name or BST.parent != OUT):
-        f.unlink()
+        if f.name != "revision-summary.tex":
+            f.unlink()
 (OUT / "main.tex").write_text(text)
 used = set(re.findall(r"\\(?:input|includegraphics(?:\[[^]]*\])?)\{([^}]+)\}", text))
 for name in sorted(used):
