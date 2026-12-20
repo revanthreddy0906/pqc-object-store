@@ -110,7 +110,7 @@ text = head + "".join(
     + r"\end{tikzpicture}" + pic.split(r"\end{tikzpicture}")[1] for pic in pictures)
 # paragraph columns drawn for a narrow IEEE column get the room of the single column
 text = text.replace(r"\setlength{\tabcolsep}{2.5pt}", r"\setlength{\tabcolsep}{5pt}")
-WIDTHS = {"p{2.75cm}": "p{5.6cm}", "p{5.1cm}": "p{8.6cm}", "p{3.0cm}": "p{7.0cm}", "p{4.6cm}": "p{5.4cm}"}
+WIDTHS = {"p{3.35cm}": "p{5.6cm}", "p{4.5cm}": "p{8.6cm}", "p{3.0cm}": "p{7.0cm}"}
 for old, new in WIDTHS.items():
     text = sub(text, old, new)
 

@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_paper_assets import COLOR, INK, INK2, Macros, components_table, num, plt
+from revision_assets import COLOR as REV_COLOR
 from revision_assets import tex_table
 
 DECISIONS = Path("results/azure/decisions.json")
@@ -341,15 +342,16 @@ def forest(d: dict, out: Path) -> None:
             ("Azure, one core, CIRCL", c(d["V"]["circl:P1/circl:B2"])),
             ("Azure, 16 cores", c(d["T"]["16:100"]["P1/B2"])),
             ("Azure, 16 cores, GOGC=800", c(d["T"]["16:800"]["P1/B2"]))])]
-    fig, ax = plt.subplots(figsize=(5.2, 3.9))
+    fig, ax = plt.subplots(figsize=(5.4, 4.2))
     y, ticks, labels = 0.0, [], []
     for title, items in groups:
-        ax.text(0.882, y, title, fontsize=7, fontweight="bold", color=INK, va="center")
+        ax.text(-0.02, y, title, fontsize=9, fontweight="bold", color=INK, va="center", ha="right",
+                transform=ax.get_yaxis_transform())
         y -= 1
         for label, (ratio, lo, hi) in items:
             ax.errorbar([ratio], [y], xerr=[[ratio - lo], [hi - ratio]], color=COLOR["P1"],
                         marker="o", markersize=4, capsize=2, elinewidth=1.2)
-            ax.text(1.061, y, f"{ratio:.3f}", fontsize=6.5, color=INK2, va="center")
+            ax.text(1.063, y, f"{ratio:.3f}", fontsize=8.5, color=INK, va="center")
             ticks.append(y)
             labels.append(label)
             y -= 1
@@ -357,20 +359,21 @@ def forest(d: dict, out: Path) -> None:
     ax.axvspan(0.95, 1.05, color="#e9e6f5", zorder=0)
     ax.axvline(1.0, color=INK2, linewidth=0.6)
     ax.set_yticks(ticks)
-    ax.set_yticklabels(labels, fontsize=6.5)
+    ax.set_yticklabels(labels, fontsize=8.5)
+    ax.text(1.063, 0, "ratio", fontsize=8.5, fontweight="bold", color=INK, va="center")
     ax.set_xlim(0.88, 1.06)
     ax.set_ylim(y + 0.6, 0.8)
-    ax.set_xlabel("throughput ratio ML-KEM-768 / X25519, 64 KiB GET (90 % interval)")
+    ax.set_xlabel("throughput ratio ML-KEM-768 / X25519, 64 KiB GET")
     ax.grid(axis="y", visible=False)
     fig.savefig(out / "fig-summary.pdf")
     plt.close(fig)
 
 
 def cores(d: dict, out: Path) -> None:
-    fig, ax = plt.subplots(figsize=(3.5, 2.2))
+    fig, ax = plt.subplots(figsize=(3.5, 2.4))
     xs = range(5)
     for pair, colour, marker, name in (("P1/B2", COLOR["P1"], "o", "ML-KEM-768"),
-                                       ("P3/B2", COLOR["R1"], "s", "X-Wing")):
+                                       ("P3/B2", REV_COLOR["P3"], "s", "X-Wing")):
         c = [d["T"][k][pair] for k, _ in SETTINGS]
         ys = [v["ratio"] for v in c]
         err = [[v["ratio"] - v["ci90"][0] for v in c], [v["ci90"][1] - v["ratio"] for v in c]]
@@ -382,11 +385,13 @@ def cores(d: dict, out: Path) -> None:
     ax.axhspan(0.95, 1.05, color="#e9e6f5", zorder=0)
     ax.axhline(1.0, color=INK2, linewidth=0.6)
     ax.set_xticks(range(6))
-    ax.set_xticklabels(["1", "2", "4", "8", "16", "16,\nGOGC=800"])
+    ax.set_xticklabels([f"{c}\n" for c in (1, 2, 4, 8, 16)] + ["16\nGOGC=800"])
     ax.set_ylim(0.78, 1.06)
-    ax.set_xlabel("cores given to the native reader (128 workers)")
+    ax.set_xlim(-0.3, 5.6)
+    ax.axvline(4.5, color=INK2, linewidth=0.6, linestyle=":")
+    ax.set_xlabel("cores given to the native reader")
     ax.set_ylabel("throughput ratio to X25519")
-    ax.legend(loc="lower right", fontsize=6.5)
+    ax.legend(loc="lower center", ncol=2, fontsize=8.5, bbox_to_anchor=(0.5, 1.0))
     fig.savefig(out / "fig-cores.pdf")
     plt.close(fig)
 

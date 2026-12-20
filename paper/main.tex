@@ -22,6 +22,9 @@
 \input{generated/journal.tex}
 \input{generated/azure.tex}
 
+% Two-line column heading; the strut keeps the two lines level across columns.
+\newcommand{\hd}[1]{\begin{tabular}[b]{@{}c@{}}#1\end{tabular}}
+
 % One-sentence result statement after each analysis (systems-paper convention).
 \newcommand{\finding}[2]{\par\medskip\noindent\fbox{\parbox{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}{\small\textbf{Finding~#1.} #2}}\par\medskip}
 
@@ -135,7 +138,7 @@ before the confirmatory data.
 The contributions are the following.
 \begin{itemize}
 \item[C1] The saturation-regime result, with a method to apply it: measurements
-of ML-KEM-768 against X25519 over object size, 1--500 concurrent workers, four client
+of ML-KEM-768 against X25519 over object size, 1 to 1{,}000 concurrent workers, four client
 processors, two client implementations, two cloud providers, six network conditions and a one-node
 and a four-node store, with the independently restarted run as the experimental unit and
 pre-registered equivalence tests. We use a CPU accounting identity
@@ -189,7 +192,7 @@ encryption that follows.
 A hybrid KEM combines a classical and a post-quantum component so that the result stays secure
 while either remains unbroken. The combiner matters: X-Wing~\cite{barbosa2024,xwing} combines
 X25519 with ML-KEM-768 as
-$\mathrm{SHA3\mbox{-}256}(ss_M\|ss_X\|ct_X\|pk_X\|\mathit{label})$ and derives both private keys
+$\mathrm{SHA3\mbox{-}256}(ss_M\|\allowbreak ss_X\|\allowbreak ct_X\|\allowbreak pk_X\|\allowbreak\mathit{label})$ and derives both private keys
 from one 32-byte seed; its security proof depends on these concrete choices and does not carry
 over to other ways of mixing two secrets.
 
@@ -234,10 +237,10 @@ cost of key establishment in an object-store data path.
 \caption{Scope of related work. \checkmark{} = covered; -- = outside the study's scope or not reported. P = peer-reviewed, A = preprint (arXiv).}
 \label{tab:gap}
 \centering\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{ll>{\raggedright\arraybackslash}p{4.6cm}cccccc}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lllcccccc}
 \toprule
-Study & Type & Setting & \shortstack{PQ\\KEM} & \shortstack{Hybrid\\KEM} & \shortstack{Object\\store} & \shortstack{Per-object key\\establishment} & \shortstack{Concurrency\\sweep} & \shortstack{Queueing\\analysis} \\
+Study & Type & Setting & \hd{PQ\\KEM} & \hd{Hybrid\\KEM} & \hd{Object\\store} & \hd{Per-object key\\establishment} & \hd{Concurrency\\sweep} & \hd{Queueing\\analysis} \\
 \midrule
 Paquin et al.~\cite{paquin2020} & P & TLS 1.3 under emulated latency and loss & \checkmark & \checkmark & -- & -- & -- & -- \\
 Sikeridis et al.~\cite{sikeridis2020} & P & Post-quantum authentication in TLS 1.3 & -- & -- & -- & -- & -- & -- \\
@@ -493,11 +496,11 @@ are supported by design and by tests, not by a proof of the protocol as a whole.
 \toprule
 Class & Claimed & Not claimed \\
 \midrule
-Primitive security & Security inherited from ML-KEM-768, HKDF-SHA256 and AES-256-GCM under their stated assumptions and correct use & Any new proof or analysis of these primitives \\
-Hybrid construction & P3 implements X-Wing and passes the draft's test vectors, so it inherits that construction's analysis & Any security property of the P2 concatenation combiner; P2 is a performance reference only \\
-Envelope & The structure of HPKE base mode (KEM, context-bound key derivation, AEAD) & HPKE conformance, or any analysis of HPKE carrying over to this format \\
-Engineering properties & Identity and version binding, authenticated chunk order and final-chunk flag, commit-last visibility, mode-downgrade rejection and session bounds, each exercised by tamper and stress tests & A formal model or proof of the storage protocol; resistance to side channels \\
-Experimental findings & Measured latency, throughput, CPU, memory, metadata and queueing behaviour of the evaluated configuration & Performance on other S3 implementations, on stores of more than four nodes, of native clients other than the GET-only Go reader, or on other hardware \\
+Primitive security & Security inherited from ML-KEM-768, HKDF-SHA256 and AES-256-GCM under their stated assumptions and correct use & Any new proof or analysis of these primitives \\ \addlinespace[3pt]
+Hybrid construction & P3 implements X-Wing and passes the draft's test vectors, so it inherits that construction's analysis & Any security property of the P2 concatenation combiner; P2 is a performance reference only \\ \addlinespace[3pt]
+Envelope & The structure of HPKE base mode (KEM, context-bound key derivation, AEAD) & HPKE conformance, or any analysis of HPKE carrying over to this format \\ \addlinespace[3pt]
+Engineering properties & Identity and version binding, authenticated chunk order and final-chunk flag, commit-last visibility, mode-downgrade rejection and session bounds, each exercised by tamper and stress tests & A formal model or proof of the storage protocol; resistance to side channels \\ \addlinespace[3pt]
+Experimental findings & Measured latency, throughput, CPU, memory, metadata and queueing behaviour of the evaluated configuration & Performance on other S3 implementations, on stores of more than four nodes, of native clients other than the GET-only Go reader, or on other hardware \\ \addlinespace[3pt]
 Out of scope & -- & Availability, traffic analysis, compromised endpoints, deletion, sender authentication, rollback to an older valid version, key commitment of the AEAD, and transport security (held constant) \\
 \bottomrule
 \end{tabular}
@@ -513,14 +516,14 @@ constant and the assumptions the results rest on.
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[font=\footnotesize,
-  stagebox/.style={draw, rounded corners=2pt, align=center, text width=2.75cm, minimum height=1.25cm, inner sep=3pt},
+  stagebox/.style={draw, rounded corners=2pt, align=center, text width=2.75cm, minimum height=1.5cm, inner sep=3pt},
   arr/.style={-{Latex[length=2mm]}, thick}, node distance=0.55cm]
 \node[stagebox, fill=blue!6] (plan) {\textbf{1. Plan}\\cells, test, margin and rules pushed before the data};
 \node[stagebox, right=of plan] (bed) {\textbf{2. Testbed}\\provision, tests, network and disk baselines};
 \node[stagebox, right=of bed, fill=orange!8] (run) {\textbf{3. Runs}\\randomized blocks; fixtures, warm-up, timed window, pause};
 \node[stagebox, right=of run] (val) {\textbf{4. Validate}\\checksums, schema, timers, sessions};
 \node[stagebox, right=of val] (stat) {\textbf{5. Test}\\paired ratios, TOST, Holm, sensitivity};
-\node[stagebox, right=of stat, fill=green!6] (why) {\textbf{6. Explain}\\stage timers, controls that change one factor};
+\node[stagebox, right=of stat, fill=green!6] (why) {\textbf{6. Explain}\\stage timers, controls that vary single factors};
 \draw[arr] (plan) -- (bed); \draw[arr] (bed) -- (run); \draw[arr] (run) -- (val);
 \draw[arr] (val) -- (stat); \draw[arr] (stat) -- (why);
 \draw[arr] (why.south) -- ++(0,-0.45) -| node[pos=0.25, fill=white, inner sep=2pt] {an unexplained result leads to a new registered experiment} (plan.south);
@@ -533,24 +536,24 @@ constant and the assumptions the results rest on.
 \caption{Fixed parameters of the confirmatory campaign, and assumptions}
 \label{tab:parameters}
 \centering\footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{5.1cm}}
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.35cm}>{\raggedright\arraybackslash}p{4.5cm}}
 \toprule
 Parameter & Value \\
 \midrule
-Warm-up, timed window & 5\,s, 20\,s \\
-Repetitions & 10; 20 at the knee cell; 50 in \lab{Power-PUT} \\
-Processes, threads & $\min(N,16)$ processes, $N$ threads in total \\
-Chunk size, upload part size & 4\,MiB, 8\,MiB \\
-Objects read by a GET run & 32, written before the run \\
-Pause between runs & until the server is quiet, at most 40\,s \\
-Garbage collection & Python's collector off in the timed window \\
+Warm-up, timed window & 5\,s, 20\,s \\ \addlinespace[2pt]
+Repetitions & 10; 20 at the knee cell; 50 in \lab{Power-PUT} \\ \addlinespace[2pt]
+Processes, threads & $\min(N,16)$ processes, $N$ threads in total \\ \addlinespace[2pt]
+Chunk size, upload part size & 4\,MiB, 8\,MiB \\ \addlinespace[2pt]
+Objects read by a GET run & 32, written before the run \\ \addlinespace[2pt]
+Pause between runs & until the server is quiet, at most 40\,s \\ \addlinespace[2pt]
+Garbage collection & Python's collector off in the timed window \\ \addlinespace[2pt]
 Margin, test level & $\pm$5\,\%, $\alpha=0.05$, Holm over 8 cells \\
 \midrule
 Assumption & Where it is examined \\
 \midrule
-Runs, not requests, are independent & Section~\ref{sec:campaigns} \\
-Mean log ratios are near normal & bootstrap check, Section~\ref{sec:primary} \\
-Modes meet the same store state & shuffled blocks, Section~\ref{sec:validity} \\
+Runs, not requests, are independent & Section~\ref{sec:campaigns} \\ \addlinespace[2pt]
+Mean log ratios are near normal & bootstrap check, Section~\ref{sec:primary} \\ \addlinespace[2pt]
+Modes meet the same store state & shuffled blocks, Section~\ref{sec:validity} \\ \addlinespace[2pt]
 ML-KEM, HKDF and AES-GCM are secure & taken as given, Table~\ref{tab:claims} \\
 \bottomrule
 \end{tabular}
@@ -566,26 +569,25 @@ non-blank lines of code, including \AzTestCount{} automated tests.
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
   font=\footnotesize,
-  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.62cm, inner sep=3pt, fill=white},
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=3pt, fill=white},
   layer/.style={box, text width=5.7cm},
-  side/.style={box, text width=2.3cm, fill=green!6},
-  lib/.style={box, text width=2.55cm},
-  srv/.style={box, text width=3.1cm},
-  ana/.style={box, text width=2.8cm, fill=gray!8},
-  host/.style={draw, rounded corners=4pt, dashed, inner sep=6pt},
-  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt},
+  side/.style={box, text width=2.75cm, fill=green!6},
+  srv/.style={box, text width=3.2cm},
+  ana/.style={box, text width=3.2cm, fill=gray!8},
+  host/.style={draw, rounded corners=4pt, dashed},
+  title/.style={font=\footnotesize\bfseries, above=2pt},
+  lbl/.style={font=\footnotesize, inner sep=1pt, align=center},
   arr/.style={-{Latex[length=2mm]}, thick},
-  node distance=0.22cm and 0.5cm]
+  node distance=0.32cm and 0.6cm]
 % ---------------- client stack
 \node[layer, fill=blue!6] (runner) {Benchmark runner: $N$ threads in $\min(N,16)$ processes\\closed or Poisson open loop, common start};
 \node[layer, below=of runner] (store) {Encrypted object store: commit protocol,\\versions, streaming 8\,MiB parts};
 \node[layer, below=of store, fill=orange!8] (env) {Envelope: key establishment\\$\rightarrow$ HKDF-SHA256 $\rightarrow$ AES-256-GCM chunks};
-\node[lib, text width=2.1cm, below=of env.south west, anchor=north west] (oqs) {liboqs \LiboqsVersion\\(ML-KEM only)};
-\node[lib, text width=3.0cm, below=of env.south east, anchor=north east] (pyca) {pyca/cryptography\\(RSA, X25519, AES)};
-\node[layer, below=of oqs.south west, anchor=north west] (sdk) {MinIO SDK \MinioPyVersion, HTTP without retries};
-\node[side, left=of runner] (rec) {per-request records\\(stage timers,\\thread CPU)};
-\node[side, left=of env] (csamp) {client sampler\\(psutil, 1\,Hz)};
-\node[host, fit=(runner)(sdk)(rec)(csamp), label={[font=\footnotesize\bfseries]above:Client (\ClientType)}] (client) {};
+\node[box, text width=2.2cm, below=of env.south west, anchor=north west] (oqs) {liboqs \LiboqsVersion\\(ML-KEM)};
+\node[box, text width=2.95cm, below=of env.south east, anchor=north east] (pyca) {pyca/cryptography\\(RSA, X25519, AES)};
+\node[layer, below=of oqs.south west, anchor=north west] (sdk) {MinIO SDK \MinioPyVersion,\\HTTP without retries};
+\node[side, left=of runner] (rec) {per-request records\\(stage timers, CPU)};
+\node[side, left=of store] (csamp) {resource samples, 1\,Hz\\(client and server)};
 \draw[arr] (runner) -- (store);
 \draw[arr] (store) -- (env);
 \draw[arr] (env.south -| oqs) -- (oqs);
@@ -593,25 +595,32 @@ non-blank lines of code, including \AzTestCount{} automated tests.
 \draw[arr] (oqs) -- (oqs |- sdk.north);
 \draw[arr] (pyca) -- (pyca |- sdk.north);
 \draw[arr] (runner) -- (rec);
-% ---------------- server: placed a fixed gap to the right of the client frame
-\node[srv, anchor=west] (metrics) at ($(client.east |- runner)+(3.0cm,0)$) {Prometheus\\metrics endpoint};
-\node[srv, anchor=west, fill=orange!8] (minio) at ($(client.east |- sdk)+(3.0cm,0)$) {MinIO, single node,\\Docker, host networking};
-\node[srv, above=of minio] (nvme) {local NVMe (XFS)};
-\node[host, fit=(metrics)(minio)(nvme), label={[font=\footnotesize\bfseries]above:Server (\ServerType)}] (server) {};
-\draw[arr, <->] (sdk.east) -- (minio.west);
-\draw[arr] (metrics.west) -- (runner.east);
-% labels sit in the gap between the two frames, clear of the dashed borders
-\node[lbl, above=1pt] at ($(client.east |- sdk)!0.5!(server.west |- minio)$) {S3 PUT/GET};
-\node[lbl, below=1pt] at ($(client.east |- sdk)!0.5!(server.west |- minio)$) {\LinkGbit\,Gbit/s};
-\node[lbl, above=1pt] at ($(client.east |- runner)!0.5!(server.west |- metrics)$) {server sampler};
+\draw[arr] ($(runner.west)+(-0.3cm,0)$) |- (csamp.east);
+% ---------------- the three frames share their top and bottom edges
+\coordinate (top) at ($(runner.north)+(0,0.25cm)$);
+\coordinate (bot) at ($(sdk.south)+(0,-0.25cm)$);
+\coordinate (clientE) at ($(runner.east)+(0.25cm,0)$);
+\draw[host] ($(rec.west |- top)+(-0.25cm,0)$) rectangle (clientE |- bot);
+\node[title] at ($(rec.west |- top)!0.5!(clientE |- top)$) {Client (\ClientType)};
+% ---------------- server
+\node[srv, anchor=west] (metrics) at ($(clientE |- runner)+(2.35cm,0)$) {Prometheus\\metrics endpoint};
+\node[srv, anchor=west, fill=orange!8] (minio) at ($(clientE |- sdk)+(2.35cm,0)$) {MinIO, single node,\\Docker, host networking};
+\node[srv] (nvme) at (minio |- env) {local NVMe disk (XFS)};
+\draw[host] ($(metrics.west |- top)+(-0.25cm,0)$) rectangle ($(metrics.east |- bot)+(0.25cm,0)$);
+\node[title] at (metrics |- top) {Server (\ServerType)};
+\draw[arr, {Latex[length=2mm]}-{Latex[length=2mm]}] (sdk.east) -- node[lbl, above=1pt, pos=0.5] {S3 PUT/GET} node[lbl, below=1pt, pos=0.5] {\LinkGbit\,Gbit/s} (minio.west);
+\draw[arr] (metrics.west) -- node[lbl, above=1pt] {server metrics} (runner.east);
 \draw[arr] (minio) -- (nvme);
 % ---------------- analysis pipeline
-\node[ana, anchor=west] (val) at ($(server.east |- metrics)+(0.9cm,0)$) {validator: checksums,\\schema, timers, sessions};
-\node[ana, below=of val] (sum) {per-run summaries};
-\node[ana, below=of sum] (stat) {statistics: paired TOST,\\queueing models};
-\node[ana, below=of stat] (paper) {figures, tables,\\\LaTeX{} macros};
-\node[host, fit=(val)(paper), label={[font=\footnotesize\bfseries]above:Analysis}] (ana) {};
+\node[ana, anchor=west] (val) at ($(metrics.east)+(1.15cm,0)$) {validator: checksums,\\schema, timers, sessions};
+\node[ana] (paper) at (val |- sdk) {figures, tables,\\\LaTeX{} macros};
+\node[ana] (sum) at ($(val)!0.3333!(paper)$) {per-run summaries};
+\node[ana] (stat) at ($(val)!0.6667!(paper)$) {statistics: paired TOST,\\queueing models};
+\draw[host] ($(val.west |- top)+(-0.25cm,0)$) rectangle ($(val.east |- bot)+(0.25cm,0)$);
+\node[title] at (val |- top) {Analysis};
 \draw[arr] (val) -- (sum); \draw[arr] (sum) -- (stat); \draw[arr] (stat) -- (paper);
+% ---------------- raw data leave the client for the analysis
+\draw[arr] (csamp |- bot) -- ++(0,-0.4cm) -| node[lbl, pos=0.25, fill=white, inner sep=2pt] {raw records and samples, with checksums} (val |- bot);
 \end{tikzpicture}}
 \caption{System overview (testbed of the exploratory campaign; the later testbeds have the same structure). The client stack (left) issues S3 requests to MinIO (centre); every request produces a record, and client and server resources are sampled once per second. Raw data passes through a validator before any analysis (right), which generates every number in this paper.}
 \label{fig:arch}
@@ -743,7 +752,7 @@ registration was pushed after a run of another experiment had begun
 Section~\ref{sec:deviations} and are exploratory.
 
 \begin{table}[t]
-\caption{Experiments by purpose label, with the batch identifiers used in the artifact and the pre-registration. The tables of the exploratory campaign use the batch identifiers A to D; the run counts of the exploratory campaign are in Table~\ref{tab:sources}.}
+\caption{Experiments by purpose label, with the batch identifiers used in the artifact and the pre-registration. The tables of the exploratory campaign use the batch identifiers A to D.}
 \label{tab:batches}
 \centering\footnotesize
 \setlength{\tabcolsep}{2.5pt}
@@ -751,36 +760,36 @@ Section~\ref{sec:deviations} and are exploratory.
 \toprule
 Label & Batch & Client & Runs & Purpose \\
 \midrule
-\lab{Expl-Sweep} & A & x86 & & concurrency sweep \\
-\lab{Expl-Size} & B & x86 & & object size, one worker \\
-\lab{Expl-OpenLoop} & C & x86 & & open loop, sessions on GET \\
-\lab{Expl-SmallPUT} & D & x86 & & small PUT with 40\,s pause \\
+\lab{Expl-Sweep} & A & x86 & \RunsA & concurrency sweep \\ \addlinespace[1.5pt]
+\lab{Expl-Size} & B & x86 & \RunsB & object size, one worker \\ \addlinespace[1.5pt]
+\lab{Expl-OpenLoop} & C & x86 & \RunsC & open loop, sessions on GET \\ \addlinespace[1.5pt]
+\lab{Expl-SmallPUT} & D & x86 & \RunsD & small PUT with 40\,s pause \\
 \midrule
-\lab{Primary-x86} & E, EK & x86 & \RevBatchERuns, \RevBatchEKRuns & primary family; EK is the knee cell, 20 repetitions \\
-\lab{Hybrid-Matrix} & F & x86 & \RevBatchFRuns & B2, P1, P2, P3 \\
-\lab{Sessions} & G & x86 & \RevBatchGRuns & $B_{\max}\times T_{\max}$ \\
-\lab{Open-Loop} & H & x86 & \RevBatchHRuns & closed-loop $\mu(n)$ and open loop, P1 \\
-\lab{Profiling} & P & x86 & -- & profiles only; no performance numbers \\
-\lab{Primary-ARM} & I, IK & ARM & \RevBatchIRuns, \RevBatchIKRuns & primary family repeated (B2, P1, P3) \\
+\lab{Primary-x86} & E, EK & x86 & \RevBatchERuns, \RevBatchEKRuns & primary family; EK is the knee cell, 20 repetitions \\ \addlinespace[1.5pt]
+\lab{Hybrid-Matrix} & F & x86 & \RevBatchFRuns & B2, P1, P2, P3 \\ \addlinespace[1.5pt]
+\lab{Sessions} & G & x86 & \RevBatchGRuns & $B_{\max}\times T_{\max}$ \\ \addlinespace[1.5pt]
+\lab{Open-Loop} & H & x86 & \RevBatchHRuns & closed-loop $\mu(n)$ and open loop, P1 \\ \addlinespace[1.5pt]
+\lab{Profiling} & P & x86 & -- & profiles only; no performance numbers \\ \addlinespace[1.5pt]
+\lab{Primary-ARM} & I, IK & ARM & \RevBatchIRuns, \RevBatchIKRuns & primary family repeated (B2, P1, P3) \\ \addlinespace[1.5pt]
 \lab{OneWorker-ARM} & I1 & ARM & \RevBatchIOneRuns & one-worker cells \\
 \midrule
-\lab{Control-Manifest} & J & x86 & \AudJRuns & X25519 with a padded manifest \\
-\lab{Power-PUT} & K & x86 & \AudKRuns & 64\,KiB PUT cells, 50 repetitions \\
-\lab{Control-Binding} & L & x86 & \AudLRuns & ML-KEM through one foreign call \\
-\lab{Allocator} & M, MT & x86 & \AudAllocRuns & diagnostic, 1\,MiB PUT \\
+\lab{Control-Manifest} & J & x86 & \AudJRuns & X25519 with a padded manifest \\ \addlinespace[1.5pt]
+\lab{Power-PUT} & K & x86 & \AudKRuns & 64\,KiB PUT cells, 50 repetitions \\ \addlinespace[1.5pt]
+\lab{Control-Binding} & L & x86 & \AudLRuns & ML-KEM through one foreign call \\ \addlinespace[1.5pt]
+\lab{Allocator} & M, MT & x86 & \AudAllocRuns & diagnostic, 1\,MiB PUT \\ \addlinespace[1.5pt]
 \lab{Native-GET} & N & x86 & \AudNRuns & native (Go) reader, GET only \\
 \midrule
-\multicolumn{5}{l}{\emph{Azure campaign}} \\
-\lab{Factorial-x86} & Q & x86 & 200 & causes of the binding's cost \\
-\lab{Factorial-ARM} & R & ARM & 110 & the same on ARM \\
-\lab{Power-ARM} & S & ARM & 200 & two cells, 50 repetitions \\
-\lab{Libraries} & U & x86 & 240 & libraries, parameter sets, RSA-3072 \\
-\lab{Native-Cores} & T & x86 & 180 & native reader, 1--16 cores \\
-\lab{Native-Libraries} & V & x86 & 80 & CIRCL and HPKE \\
-\lab{Network} & W & x86 & 240 & delay, loss, bandwidth \\
-\lab{Long-Runs} & X1, X2 & x86 & 10, 20 & 10\,min and 2\,min runs \\
-\lab{Distributed} & Y & 2 x86 & 90 & four-node store, two clients \\
-\lab{Allocator-2} & Z, ZT & x86 & 100 & allocator diagnostic repeated \\
+\multicolumn{5}{l}{\emph{Azure campaign}} \\ \addlinespace[1.5pt]
+\lab{Factorial-x86} & Q & x86 & 200 & causes of the binding's cost \\ \addlinespace[1.5pt]
+\lab{Factorial-ARM} & R & ARM & 110 & the same on ARM \\ \addlinespace[1.5pt]
+\lab{Power-ARM} & S & ARM & 200 & two cells, 50 repetitions \\ \addlinespace[1.5pt]
+\lab{Libraries} & U & x86 & 240 & libraries, parameter sets, RSA-3072 \\ \addlinespace[1.5pt]
+\lab{Native-Cores} & T & x86 & 180 & native reader, 1--16 cores \\ \addlinespace[1.5pt]
+\lab{Native-Libraries} & V & x86 & 80 & CIRCL and HPKE \\ \addlinespace[1.5pt]
+\lab{Network} & W & x86 & 240 & delay, loss, bandwidth \\ \addlinespace[1.5pt]
+\lab{Long-Runs} & X1, X2 & x86 & 10, 20 & 10\,min and 2\,min runs \\ \addlinespace[1.5pt]
+\lab{Distributed} & Y & 2 x86 & 90 & four-node store, two clients \\ \addlinespace[1.5pt]
+\lab{Allocator-2} & Z, ZT & x86 & 100 & allocator diagnostic repeated \\ \addlinespace[1.5pt]
 \lab{Key-Service} & KMS & x86 & -- & remote unwrap, latency only \\
 \bottomrule
 \end{tabular}
@@ -1038,7 +1047,7 @@ on GET: its median latency is \HthreeSmallOnePct\,\% above P1 at 64\,KiB and
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{generated/fig-size.pdf}
-\caption{Median latency against object size, one worker (\lab{Expl-Size}; log scales).}
+\caption{Median latency against object size for PUT (left) and GET (right), one worker (\lab{Expl-Size}; log scales; 1\,KiB to 500\,MiB). Nested markers mean that modes coincide.}
 \label{fig:size}
 \end{figure}
 
@@ -1055,7 +1064,7 @@ campaign and \RevRsaGetLo--\RevRsaGetHi{} at 128 and 500 workers in the confirma
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{generated/fig-throughput.pdf}
-\caption{Exploratory campaign: throughput (MiB/s, mean and 95\,\% CI over five runs) against concurrent workers. 64\,KiB PUT from \lab{Expl-SmallPUT}, others from \lab{Expl-Sweep}.}
+\caption{Exploratory campaign: throughput (MiB/s, mean and 95\,\% CI over five runs) against concurrent workers. 64\,KiB PUT from \lab{Expl-SmallPUT}, others from \lab{Expl-Sweep}; P2 was run at 1\,MiB only, and 16\,MiB with up to 128 workers. Nested markers mean that modes coincide.}
 \label{fig:throughput}
 \end{figure*}
 
@@ -1104,7 +1113,7 @@ memory growth has overlapping intervals across modes in \ServerGrowthOverlap{} o
 four runs of that cell grew by at most \ServerGrowthOtherRuns\,MiB.
 
 \begin{table*}[t]
-\caption{Exploratory campaign: CPU (\% of the host's 16 vCPU, measured window), client CPU time per request and memory (peak RSS and growth over the run), mean of five runs}
+\caption{Exploratory campaign: CPU (\% of the host's 16 vCPU, measured window), client CPU time per request and memory (peak RSS and growth over the run), mean of five runs. c16, c128 = 16, 128 workers; (A), (B) = batch of Table~\ref{tab:batches}.}
 \label{tab:resources}
 \centering\footnotesize
 \input{generated/tab-resources.tex}
@@ -1468,7 +1477,7 @@ One core is an artificial limit, so \lab{Native-Cores} gives the reader 1 to 16 
 although with 16 cores the reader uses only \AzTSixteenCores{} of them. That is the unsaturated deficit first
 seen in \lab{Native-GET}, and two explanations were registered. The first is the language runtime:
 the reader is held back by its own scheduling before its cores are busy. The data supports it:
-goroutines wait at least \AzTWaitDeficit\,\textmu s per request for a processor in every cell with a
+averaged over the three modes, goroutines wait at least \AzTWaitDeficit\,\textmu s per request for a processor in every cell with a
 deficit and at most \AzTWaitNone\,\textmu s in the one cell without. The second is
 garbage collection. It is also supported: when the collector runs less often (\texttt{GOGC=800}), throughput with 16 cores rises
 by \AzTLazyGain\,\%, and ML-KEM reaches \AzTLazyMlkem{} (\AzTLazyMlkemCI) and X-Wing \AzTLazyXwing{} of
@@ -1746,7 +1755,7 @@ mode, we attribute none of this difference to key establishment.
 \caption{1\,MiB PUT, one worker: AES-GCM stage time and throughput with the default allocator and with glibc's mmap threshold fixed at 256\,MiB (\lab{Allocator}, five runs each)}
 \label{tab:alloc}
 \centering\footnotesize
-\input{generated/tab-alloc.tex}
+\resizebox{\columnwidth}{!}{\input{generated/tab-alloc.tex}}
 \end{table}
 
 \section{Threats to Validity}\label{sec:validity}\label{sec:pending}
@@ -1900,10 +1909,8 @@ other stores, larger clusters or native writers without new measurements (Sectio
 \section*{Data and Code Availability}
 \begin{sloppypar}
 Code, configurations, the pre-registration, per-run summaries, the raw-data validator, the
-native reader (\texttt{native/}) and the analysis scripts that generate every figure, table and
-number in this paper (\texttt{analysis/summarize.py}, \texttt{final\_analysis.py},
-\texttt{make\_paper\_assets.py}, \texttt{revision\_assets.py}, \texttt{audit\_assets.py},
-\texttt{journal\_assets.py}, \texttt{azure\_analysis.py}, \texttt{azure\_assets.py}) are in
+native reader (\texttt{native/}) and the scripts that generate every figure, table and number in
+this paper (\texttt{analysis/}) are in
 the project repository, organized following ACM artifact guidelines~\cite{acmbadges}; the
 configuration files record the random seed of every experiment, and the repository holds an
 export of the hosting service's push log. The repository is public at

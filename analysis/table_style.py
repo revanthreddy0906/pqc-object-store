@@ -38,11 +38,28 @@ def style(text: str) -> str:
     return "\n".join(out)
 
 
+def finish(name: str, text: str) -> str:
+    """Thin space before a percent sign, as in the text, and air between rows of several lines."""
+    text = re.sub(r"(?<=\d)\\%", r"\\,\\%", text)
+    text = text.replace("1000/1000/1000", "1{,}000/1{,}000/1{,}000").replace("/1000 ", "/1{,}000 ")
+    text = text.replace("CPU ms/req", "CPU (ms/req.)")
+    if name == "tab-factorial.tex":  # cells without a registered test
+        text = text.replace("] &  &", "] & -- &").replace("-- &  &", "-- & -- &").replace("] &  \\\\", "] & -- \\\\")
+    if name in ("tab-components.tex", "tab-sources.tex", "tab-h1.tex"):
+        lines = text.split("\n")
+        for i in range(len(lines) - 1):
+            if lines[i].endswith(r"\\") and not lines[i + 1].startswith("\\") \
+                    and not lines[i - 1].startswith(r"\toprule"):
+                lines[i] += r" \addlinespace[2pt]"
+        text = "\n".join(lines)
+    return text
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "paper/generated")
     for path in sorted(folder.glob("tab-*.tex")):
         old = path.read_text()
-        new = style(old)
+        new = finish(path.name, style(old))
         if new != old:
             path.write_text(new)
             print("styled", path.name)

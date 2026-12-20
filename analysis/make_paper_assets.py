@@ -44,11 +44,13 @@ COLOR = {"B0": "#9a9893", "B1": "#2a78d6", "R1": "#eb6834", "B2": "#1baf7a", "P1
 MARKER = {"B0": "o", "B1": "s", "R1": "^", "B2": "D", "P1": "v", "P2": "P", "N1": "X"}
 LABEL = {"B0": "B0 plaintext", "B1": "B1 AES only", "R1": "R1 RSA-4096", "B2": "B2 X25519",
          "P1": "P1 ML-KEM-768", "P2": "P2 hybrid", "N1": "N1 session"}
+# nested marker sizes keep every mode visible where the curves coincide
+SIZE = {"B0": 7.5, "B1": 6.2, "R1": 5.6, "B2": 4.6, "P1": 3.6, "P2": 2.8}
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 plt.rcParams.update({
-    "font.family": "serif", "font.size": 7.5, "axes.edgecolor": INK2, "axes.labelcolor": INK,
-    "xtick.color": INK2, "ytick.color": INK2, "axes.grid": True, "grid.color": GRID,
+    "font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8.5, "axes.edgecolor": INK2, "axes.labelcolor": INK,
+    "xtick.color": INK, "ytick.color": INK, "axes.grid": True, "grid.color": GRID,
     "grid.linewidth": 0.6, "axes.axisbelow": True, "axes.spines.top": False,
     "axes.spines.right": False, "legend.frameon": False, "figure.dpi": 200,
     "savefig.bbox": "tight", "lines.linewidth": 1.3, "lines.markersize": 3.5,
@@ -130,8 +132,8 @@ def authoritative(batch: str, op: str, size: int) -> bool:
 def fig_throughput(table: dict, out: Path) -> None:
     panels = [("put", 65536, "D"), ("put", MIB, "A"), ("put", 16 * MIB, "A"),
               ("get", 65536, "A"), ("get", MIB, "A"), ("get", 16 * MIB, "A")]
-    fig, axes = plt.subplots(2, 3, figsize=(7.1, 3.6))
-    for ax, (op, size, batch) in zip(axes.flat, panels):
+    fig, axes = plt.subplots(2, 3, figsize=(7.1, 3.9))
+    for tag, ax, (op, size, batch) in zip("abcdef", axes.flat, panels):
         for mode in ["B0", "B1", "R1", "B2", "P1", "P2"]:
             series = sorted((c for c in table.values()
                              if c["experiment"] == EXPERIMENTS[batch] and c["loop"] == "closed"
@@ -144,25 +146,28 @@ def fig_throughput(table: dict, out: Path) -> None:
             err = [[c["mib_per_s"] - c["mib_per_s_lo"] for c in series],
                    [c["mib_per_s_hi"] - c["mib_per_s"] for c in series]]
             ax.errorbar(x, y, yerr=err, color=COLOR[mode], marker=MARKER[mode], label=LABEL[mode],
-                        capsize=1.5, elinewidth=0.7)
+                        capsize=1.5, elinewidth=0.7, markersize=SIZE[mode], linewidth=1.1)
         ax.set_xscale("log")
         ax.set_xticks([1, 8, 32, 128, 500])
         ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
-        ax.set_title(f"{op.upper()}, {size_label(size).replace(chr(92) + ',', ' ')}", fontsize=7.5)
+        ax.minorticks_off()
+        ax.get_yaxis().set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+        ax.set_title(f"({tag}) {op.upper()}, {size_label(size).replace(chr(92) + ',', ' ')}", fontsize=9)
         ax.set_ylim(bottom=0)
         if size == 65536:
-            ax.set_ylabel("MiB/s")
+            ax.set_ylabel("throughput (MiB/s)")
         if op == "get":
             ax.set_xlabel("concurrent workers")
     handles, labels = axes[0, 1].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=6, bbox_to_anchor=(0.5, 1.04))
     fig.tight_layout()
+    fig.legend([h[0] for h in handles], labels, loc="lower center", ncol=6, fontsize=9,
+               bbox_to_anchor=(0.5, 1.0))
     fig.savefig(out / "fig-throughput.pdf")
     plt.close(fig)
 
 
 def fig_size(table: dict, out: Path) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.9), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 2.1), sharey=True)
     for ax, op in zip(axes, ("put", "get")):
         for mode in ["B0", "B1", "R1", "B2", "P1"]:
             series = sorted((c for c in table.values()
@@ -170,16 +175,21 @@ def fig_size(table: dict, out: Path) -> None:
                              and c["concurrency"] == 1 and c["mode"] == mode),
                             key=lambda c: c["size"])
             ax.plot([c["size"] / MIB for c in series], [c["p50_ms"] for c in series],
-                    color=COLOR[mode], marker=MARKER[mode], label=LABEL[mode])
+                    color=COLOR[mode], marker=MARKER[mode], label=LABEL[mode],
+                    markersize=SIZE[mode], linewidth=1.1)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_title(op.upper(), fontsize=7.5)
-        ax.set_xlabel("object size (MiB)")
+        ax.set_xticks([1 / 1024, 1, 500], ["1 KiB", "1 MiB", "500 MiB"])
+        ax.set_yticks([1, 10, 100, 1000], ["1", "10", "100", "1,000"])
+        ax.minorticks_off()
+        ax.set_ylim(1.5, 1200)
+        ax.set_title(op.upper(), fontsize=9)
+        ax.set_xlabel("object size")
     axes[0].set_ylabel("median latency (ms)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.tight_layout()
-    fig.legend(handles, labels, fontsize=5.5, loc="upper center", ncol=3,
-               bbox_to_anchor=(0.5, 0.0))
+    fig.legend(handles, labels, fontsize=8, loc="lower center", ncol=3, columnspacing=1.2,
+               handletextpad=0.5, bbox_to_anchor=(0.53, 0.98))
     fig.savefig(out / "fig-size.pdf")
     plt.close(fig)
 

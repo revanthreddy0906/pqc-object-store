@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import final_analysis as fa
 import make_paper_assets as mpa
 import stats
-from make_paper_assets import INK, INK2, MIB, Macros, num, plt, size_label
+from make_paper_assets import INK2, MIB, Macros, num, plt, size_label
 
 X86, ARM = ("final-e", "final-ek"), ("final-i", "final-ik")
 COLOR = {**mpa.COLOR, "P3": "#c4423f"}
@@ -163,7 +163,7 @@ def tost_tables(tx: dict, ta: dict, out: Path, results: Path, m: Macros) -> dict
 
 def fig_tost(tx: dict, ta: dict, families: dict, out: Path) -> None:
     """Forest plot of the primary family: every paired run ratio, the mean and its 90% CI."""
-    fig, ax = plt.subplots(figsize=(3.5, 2.9))
+    fig, ax = plt.subplots(figsize=(3.5, 3.2))
     px = families["x86"][("P1", "B2")]
     labels = []
     for i, x in enumerate(px):
@@ -179,19 +179,19 @@ def fig_tost(tx: dict, ta: dict, families: dict, out: Path) -> None:
                                  table[(*key, "B2", 0, False)]["runs"], "ops_per_s")
             rng = np.random.default_rng(i)
             ax.plot(np.exp(logs), y0 + dy + rng.uniform(-0.09, 0.09, len(logs)), linestyle="none",
-                    marker=".", markersize=2.5, color=colour, alpha=0.35)
+                    marker=".", markersize=3, markeredgewidth=0, color=colour, alpha=0.45)
             ax.errorbar([row["ratio"]], [y0 + dy],
                         xerr=[[row["ratio"] - row["ci90_lo"]], [row["ci90_hi"] - row["ratio"]]],
-                        color=colour, marker=marker, markersize=3, capsize=2, elinewidth=1.0,
+                        color=colour, marker=marker, markersize=4, capsize=2.5, elinewidth=1.2,
                         label=name if i == 0 else None)
     ax.axvspan(0.95, 1.05, color="#e9e6f5", zorder=0)
     ax.axvline(1.0, color=INK2, linewidth=0.6)
     ax.set_yticks(range(len(px)))
-    ax.set_yticklabels(labels[::-1], fontsize=6.5)
+    ax.set_yticklabels(labels[::-1], fontsize=8.5)
     ax.set_xlim(0.78, 1.32)
-    ax.set_xlabel("throughput ratio ML-KEM-768 / X25519 (paired runs)")
+    ax.set_xlabel("throughput ratio ML-KEM-768 / X25519")
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="lower right", fontsize=6)
+    ax.legend(loc="lower center", ncol=2, fontsize=8.5, bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout()
     fig.savefig(out / "fig-tost.pdf")
     plt.close(fig)
@@ -682,12 +682,13 @@ def queueing(tx: dict, out: Path, results: Path, m: Macros) -> list[dict]:
                 marker="x", color=COLOR["P3"], label="unstable (lower bound)")
         ax.set_yscale("log")
         ax.set_ylim(3, 8000)
-        ax.set_title(f"{size_label(size).replace(chr(92) + ',', ' ')} PUT, ML-KEM-768", fontsize=7.5)
+        ax.set_title(f"{size_label(size).replace(chr(92) + ',', ' ')} PUT, ML-KEM-768", fontsize=8.5)
+        ax.get_xaxis().set_major_formatter(mpa.matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
         ax.set_xlabel("offered load (requests/s)")
     axes[0].set_ylabel("mean response time (ms)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.tight_layout()
-    fig.legend(handles, labels, fontsize=5.5, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 0.0))
+    fig.legend(handles, labels, fontsize=7.5, loc="lower center", ncol=2, bbox_to_anchor=(0.53, 0.98))
     fig.savefig(out / "fig-queue-rev.pdf")
     plt.close(fig)
     fa.write_csv(results / "queueing.csv", records)
