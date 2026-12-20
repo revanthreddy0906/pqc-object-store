@@ -26,6 +26,9 @@ jobs:
       - name: Build liboqs
         run: bash scripts/install_liboqs.sh
 
+      - name: Build the factorial shim
+        run: bash scripts/build_shim.sh
+
       - name: Install package
         run: |
           python -m venv .venv
