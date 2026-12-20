@@ -51,8 +51,8 @@ Data encrypted today with classical public-key algorithms could be decrypted onc
 computers exist. Cloud object stores keep data for years, so the client-side encryption that
 protects it must move to post-quantum algorithms such as ML-KEM, which adds a key-encapsulation
 step and a larger ciphertext to every stored object. The cost of ML-KEM has been measured for the
-algorithm alone and for network connections, but not per object in a storage system that serves
-many clients at once. We compare per-object ML-KEM-768 with X25519 on an S3-compatible store, with
+algorithm alone and for network connections, but not per object in a storage system serving
+many clients. We compare per-object ML-KEM-768 with X25519 on an S3-compatible store, with
 a Python and a native client, x86 and ARM processors, two cloud providers, one-node and four-node
 stores and up to 1{,}000 concurrent workers, in pre-registered experiments with equivalence tests
 (\AzTotalRequests{} million requests). Through the standard Python binding, ML-KEM lowered the
@@ -62,8 +62,8 @@ experiment traced the x86 loss mainly to the binding's four foreign calls and it
 with one call, ML-KEM from two libraries was equivalent to X25519 within
 $\pm$2\,\%. A native client saturated on one core lost \AzVStdLoss\,\% with one library and
 \AzVCirclLoss\,\% with another. On the four-node store, where the servers were the limit, ML-KEM
-and X25519 were equivalent within $\pm$5\,\%. The cost in CPU thus depends on the library and on how it
-is called, while one cost is always paid: \RevMetaIntrinsic{} more bytes per object.
+and X25519 were equivalent within $\pm$5\,\%. The CPU cost thus depends on the library and how it
+is called; one cost is always paid: \RevMetaIntrinsic{} more bytes per object.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -1507,7 +1507,7 @@ With 5\,ms the estimate is similar (\AzWFiveGet), but its interval is too wide f
 the one case in which ML-KEM lost throughput with an idle client (\AzWGbitCpu\,\% CPU): \AzWGbitGet{} on GET and
 \AzWGbitPut{} on PUT. There the link is full, and the loss is the larger manifest: a GET moves \AzWireMlkem{} bytes
 with ML-KEM and \AzWireEcdh{} with X25519, a ratio of \AzWireRatio. The loss on a full link is therefore the ratio of the bytes; it is
-2\,\% for 64\,KiB objects and shrinks in proportion to object size. For PUT, the other conditions show no deficit, with wide
+\AzWGbitGetLoss\,\% for 64\,KiB objects and shrinks in proportion to object size. For PUT, the other conditions show no deficit, with wide
 intervals where the server varies.
 
 \begin{table*}[t]
@@ -1547,7 +1547,7 @@ key operation already takes \AzKmsApiMedian\,ms, so the cost is the call and not
 algorithm is used. These are latencies of one service tier without concurrency.
 
 \finding{6}{The deficit needs a saturated client: it survives packet loss and longer runs, disappears with
-a 50\,ms round trip, and shrinks to below 2\,\% when a four-node store sets the pace. On a full 1\,Gbit/s link ML-KEM costs its
+a 50\,ms round trip, and shrinks to \AzYGetHotLoss--\AzYGetMidLoss\,\% on reads when a four-node store sets the pace. On a full 1\,Gbit/s link ML-KEM costs its
 additional bytes, \AzWGbitGetLoss\,\% for 64\,KiB objects.}
 
 \subsection{Hybrid Key Establishment}\label{sec:hybrid}
