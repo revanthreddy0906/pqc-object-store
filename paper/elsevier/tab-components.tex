@@ -3,12 +3,13 @@
 \toprule
 Component & Responsibility & Lines \\
 \midrule
-Cryptographic core & ML-KEM wrapper, modes, HKDF, chunked AES-GCM, manifest, sessions & 1{,}000 \\
+Cryptographic core & ML-KEM wrapper, modes, variants, HKDF, chunked AES-GCM, manifest, sessions & 1{,}235 \\
 Storage layer & streaming PUT/GET, commit protocol, versions, garbage collection & 298 \\
-Benchmark harness & runner, payloads, samplers, records, validator, micro-benchmarks & 1{,}176 \\
-Command-line tool & keys, settings and the \texttt{pqcstore} commands & 412 \\
-Testbed automation & AWS provisioning, VM roles, MinIO image & 645 \\
-Analysis pipeline & per-run summaries, statistics, paper assets & 3{,}086 \\
-Tests & unit, interoperability, tamper, secret-hygiene and integration tests & 1{,}389 \\
+Benchmark harness & runner, payloads, samplers, records, validator, micro-benchmarks & 1{,}266 \\
+Native reader & GET path in Go, HPKE, benchmark, tests & 916 \\
+Command-line tool & keys, settings and the \texttt{pqcstore} commands & 416 \\
+Testbed automation & AWS and Azure provisioning, VM roles, MinIO image & 1{,}378 \\
+Analysis pipeline & per-run summaries, statistics, paper assets & 3{,}883 \\
+Tests & unit, interoperability, tamper, secret-hygiene and integration tests & 1{,}482 \\
 \bottomrule
 \end{tabular}

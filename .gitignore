@@ -49,3 +49,6 @@ paper/main-anonymous.tex
 infra/azure/state.env
 infra/azure/state-*.env
 infra/azure/spend.tsv
+
+# replies to reviewers (confidential)
+paper/revision/

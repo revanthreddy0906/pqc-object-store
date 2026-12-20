@@ -1,4 +1,7 @@
-"""Build the Elsevier (Computers & Security) submission from the IEEE source.
+"""Build the anonymous Elsevier (Computers and Electrical Engineering) manuscript from the IEEE source.
+
+Review is double-anonymised: names, affiliations, CRediT roles and funding belong on the separate
+title page, so this file holds none of them and the build stops if one is left.
 
 Reads paper/main.tex, swaps the IEEE front and back matter for elsarticle's, and writes a flat
 folder paper/elsevier/ (Elsevier's submission system does not accept subfolders): main.tex, the
@@ -30,37 +33,17 @@ def between(text, start, end, new):
     return text[:i] + new + text[j:]
 
 
-GAP = r"\authorsgap"
+HIGHLIGHTS = [line[2:].strip().replace("%", r"\,\%").replace(" \\,", r"\,")
+              for line in (PAPER / "submission/highlights.md").read_text().splitlines()
+              if line.startswith("- ")]
 FRONT = r"""\begin{frontmatter}
 
 \title{Benchmarking Post-Quantum Key Encapsulation in S3-Compatible Object Storage under Client Concurrency}
 
-\author[cbit]{Revanth Reddy Lingala\corref{cor1}}
-\ead{revanthreddy0906@gmail.com}
-\author[cbit]{K. Gangadhara Rao}
-\ead{kgangadhar\_it@cbit.ac.in}
-\author[cbit]{Padigela Srujan}
-\ead{padigela.srujan2007@gmail.com}
-\author[cbit]{Saarthak Manocha}
-\ead{saarthakmanocha@gmail.com}
-\author[cbit]{Vainavi Venkat}
-\ead{vainavivenkat06@gmail.com}
-
-\cortext[cor1]{Corresponding author.}
-
-\affiliation[cbit]{organization={Department of Information Technology, Chaitanya Bharathi Institute of Technology},
-            city={Hyderabad},
-            state={Telangana},
-            country={India}}
-
 ABSTRACT
 
 \begin{highlights}
-\item ML-KEM lowered object-store throughput only at or near client CPU saturation.
-\item Python client: \RevHotDeficit{} to \ArmHotDeficit\,\% slower than X25519 when saturated.
-\item Controls on x86 traced that deficit mainly to the library binding.
-\item A native Go reader on one core was \AudNOneMlkemDeficit\,\% slower, so cost depends on implementation.
-\item ML-KEM adds \RevMetaIntrinsic{} bytes of ciphertext per object over X25519.
+""" + "\n".join(rf"\item {h}" for h in HIGHLIGHTS) + r"""
 \end{highlights}
 
 \begin{keyword}
@@ -70,28 +53,7 @@ cloud storage security \sep equivalence testing \sep performance evaluation
 
 \end{frontmatter}"""
 
-BACK = r"""\section*{CRediT authorship contribution statement}
-\textbf{Revanth Reddy Lingala:} \authorsgap{roles}.
-\textbf{K. Gangadhara Rao:} \authorsgap{roles}.
-\textbf{Padigela Srujan:} \authorsgap{roles}.
-\textbf{Saarthak Manocha:} \authorsgap{roles}.
-\textbf{Vainavi Venkat:} \authorsgap{roles}.
-
-\section*{Declaration of competing interest}
-\authorsgap{confirm or replace: The authors declare that they have no known competing financial
-interests or personal relationships that could have appeared to influence the work reported in
-this paper.}
-
-\section*{Funding}
-\authorsgap{source of the cloud (AWS) costs, or: This research did not receive any specific grant
-from funding agencies in the public, commercial, or not-for-profit sectors.}
-
-\section*{Declaration of generative AI and AI-assisted technologies in the writing process}
-\authorsgap{During the preparation of this work the authors used [tool] in order to [purpose].
-After using this tool, the authors reviewed and edited the content as needed and take full
-responsibility for the content of the published article.}
-
-\section*{Data availability}
+BACK = r"""\section*{Data availability}
 DATA
 
 """
@@ -99,10 +61,11 @@ DATA
 text = src
 text = sub(text, r"\documentclass[conference]{IEEEtran}", r"\documentclass[review,12pt]{elsarticle}")
 text = sub(text, r"\usepackage[hidelinks]{hyperref}",
-           "\\usepackage[hidelinks]{hyperref}\n\\usepackage{xcolor}\n"
-           "% Marks text the authors must supply before submission.\n"
-           "\\newcommand{\\authorsgap}[1]{\\textcolor{red}{[Authors to complete: #1]}}\n\n"
-           "\\journal{Computers \\& Security}\n\\emergencystretch=3em")
+           "\\usepackage[hidelinks]{hyperref}\n\\journal{Computers and Electrical Engineering}\n"
+           "\\emergencystretch=3em")
+text = sub(text, "\\url{https://github.com/revanthreddy0906/pqc-object-store}; it has no persistent "
+           "identifier.", "[link withheld for double-anonymised review; it is given on the title "
+           "page]; it has no\npersistent identifier.")
 text = text.replace("generated/", "")
 
 abstract = text[text.index(r"\begin{abstract}"):text.index(r"\end{abstract}") + len(r"\end{abstract}")]
@@ -124,6 +87,10 @@ text = re.sub(r"\\begin\{(table|figure|algorithm)(\*?)\}\[t\]", r"\\begin{\1\2}[
 text = text.replace(r"\includegraphics[width=\columnwidth]", r"\includegraphics[width=0.75\textwidth]")
 
 assert "IEEE" not in re.sub(r"IEEE Xplore", "", text), "IEEE command left over"
+for name in ("Revanth", "Lingala", "Chaitanya", "Gangadhara", "Srujan", "Saarthak", "Vainavi",
+             "revanthreddy0906", "cbit"):
+    if name.lower() in text.lower():
+        sys.exit(f"identifying string left: {name}")
 
 # flat output folder
 OUT.mkdir(exist_ok=True)

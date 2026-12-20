@@ -12,11 +12,7 @@
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage[hidelinks]{hyperref}
-\usepackage{xcolor}
-% Marks text the authors must supply before submission.
-\newcommand{\authorsgap}[1]{\textcolor{red}{[Authors to complete: #1]}}
-
-\journal{Computers \& Security}
+\journal{Computers and Electrical Engineering}
 \emergencystretch=3em
 
 % Purpose label of an experiment batch (Table~\ref{tab:batches} maps labels to batch IDs).
@@ -25,6 +21,8 @@
 \input{numbers.tex}
 \input{revision.tex}
 \input{audit.tex}
+\input{journal.tex}
+\input{azure.tex}
 
 % One-sentence result statement after each analysis (systems-paper convention).
 \newcommand{\finding}[2]{\par\smallskip\noindent\fbox{\parbox{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}{\small\textbf{Finding~#1.} #2}}\par\smallskip}
@@ -35,50 +33,32 @@
 
 \title{Benchmarking Post-Quantum Key Encapsulation in S3-Compatible Object Storage under Client Concurrency}
 
-\author[cbit]{Revanth Reddy Lingala\corref{cor1}}
-\ead{revanthreddy0906@gmail.com}
-\author[cbit]{K. Gangadhara Rao}
-\ead{kgangadhar\_it@cbit.ac.in}
-\author[cbit]{Padigela Srujan}
-\ead{padigela.srujan2007@gmail.com}
-\author[cbit]{Saarthak Manocha}
-\ead{saarthakmanocha@gmail.com}
-\author[cbit]{Vainavi Venkat}
-\ead{vainavivenkat06@gmail.com}
-
-\cortext[cor1]{Corresponding author.}
-
-\affiliation[cbit]{organization={Department of Information Technology, Chaitanya Bharathi Institute of Technology},
-            city={Hyderabad},
-            state={Telangana},
-            country={India}}
-
 \begin{abstract}
 Data encrypted today with classical public-key algorithms could be decrypted once large quantum
 computers exist. Cloud object stores keep data for years, so the client-side encryption that
 protects it must move to post-quantum algorithms such as ML-KEM, which adds a key-encapsulation
-step and a larger ciphertext to every stored object. So far, the cost of ML-KEM has been
-measured for the algorithm on its own and for securing network connections, but not for
-encrypting each object in a storage system that serves many clients at once. It has therefore
-been unclear whether ML-KEM slows such a system, under which conditions, and why. We address
-this problem by measuring per-object ML-KEM against classical key exchange on an S3-compatible
-object store, with two client implementations, two processor types and up to 500 concurrent
-workers, using pre-registered experiments and statistical equivalence tests. ML-KEM reduced
-throughput only when the client's processor was at or near full load, with one unexplained
-exception, and then by \RevHotDeficit{} to \ArmHotDeficit\,\% in our main client. Controlled
-experiments on one processor type traced most of that loss to the way the software library was
-called, and a second, native client showed that the size of the loss depends on the
-implementation. The lasting cost is storage: \RevMetaIntrinsic{} more bytes per object than with
-classical key exchange. The
-results cover two clients, one single-node store and one cloud provider.
+step and a larger ciphertext to every stored object. The cost of ML-KEM has been measured for the
+algorithm alone and for network connections, but not per object in a storage system that serves
+many clients at once. We compare per-object ML-KEM-768 with X25519 on an S3-compatible store, with
+a Python and a native client, x86 and ARM processors, two cloud providers, one-node and four-node
+stores and up to 1{,}000 concurrent workers, in pre-registered experiments with equivalence tests
+(\AzTotalRequests{} million requests). Through the standard Python binding, ML-KEM lowered the
+throughput of 64\,KiB reads by \RevHotDeficit{} to \ArmHotDeficit\,\% on three saturated clients
+and by \AzSGetLoss\,\% on a second ARM processor, which is equivalent within $\pm$2\,\%. A factorial
+experiment traced the x86 loss mainly to the binding's four foreign calls and its Python code;
+with one call, ML-KEM from two libraries was equivalent to X25519 within
+$\pm$2\,\%. A native client saturated on one core lost \AzVStdLoss\,\% with one library and
+\AzVCirclLoss\,\% with another. On the four-node store, where the servers were the limit, ML-KEM
+and X25519 were equivalent within $\pm$5\,\%. The cost in CPU thus depends on the library and on how it
+is called, while one cost is always paid: \RevMetaIntrinsic{} more bytes per object.
 \end{abstract}
 
 \begin{highlights}
-\item ML-KEM lowered object-store throughput only at or near client CPU saturation.
-\item Python client: \RevHotDeficit{} to \ArmHotDeficit\,\% slower than X25519 when saturated.
-\item Controls on x86 traced that deficit mainly to the library binding.
-\item A native Go reader on one core was \AudNOneMlkemDeficit\,\% slower, so cost depends on implementation.
-\item ML-KEM adds \RevMetaIntrinsic{} bytes of ciphertext per object over X25519.
+\item Small reads were 4.0 to 4.9\,\% slower with ML-KEM on three saturated Python clients.
+\item A factorial test traced the x86 loss mainly to the calls and code of the binding.
+\item Called once, ML-KEM from two libraries matched X25519 within 2\,\%.
+\item A native client lost 9.4\,\% with one ML-KEM library and 1.8\,\% with another.
+\item On a four-node store ML-KEM and X25519 were equivalent within 5\,\%.
 \end{highlights}
 
 \begin{keyword}
@@ -127,30 +107,44 @@ invisible. What that estimate cannot say is whether it holds under concurrency, 
 it fails, by how much, and whether the cause is the KEM computation or the larger ciphertext it
 carries through the data path (Section~\ref{sec:related}, Table~\ref{tab:gap}).
 
-The thesis of this paper is the following. In the configurations we measured, replacing X25519 by per-object ML-KEM lowered
-throughput only where the client was at or near CPU saturation, with one unexplained exception
-in the native reader. The size of the loss there depended on the client implementation: it
-ranged from no measurable
-loss (\AudBindReleasedRatio{} of X25519's throughput, the Python client calling liboqs through
-one foreign call) through \RevHotDeficit--\ArmHotDeficit\,\% (the same client through the
-standard binding) to \AudNOneMlkemDeficit\,\% (a native Go reader on one core). The cost that
-every implementation pays is storage: a larger ciphertext with every object. The observations
-that do not fit this picture are collected in Section~\ref{sec:anomalies}.
+The thesis of this paper is the following. Replacing X25519 by per-object ML-KEM lowered
+throughput where a resource that ML-KEM uses more of was exhausted. That resource was nearly always
+the client's CPU, and once a 1\,Gbit/s link. The size of the loss at a saturated client depended on
+the implementation and not on the algorithm alone: it ranged from no measurable loss
+(\AudBindReleasedRatio{} and \AzUDirectEcdh{} of X25519's throughput on two testbeds, the Python
+client calling liboqs through one foreign call) through \RevHotDeficit--\ArmHotDeficit\,\% (the same
+client through the standard binding) to \AudNOneMlkemDeficit\,\% (a native Go reader on one core).
+The cost that every implementation pays is storage: a larger ciphertext with every object. The
+observations that do not fit this picture are collected in Section~\ref{sec:anomalies}.
+
+That extra computation lowers the throughput of a saturated resource is well known, and we do not
+claim it as a finding. Three things did not follow from it. It does not say which deployments
+saturate the client: with the Python client the loss was confined to small reads at high concurrency. It
+does not say that the algorithm is the cause: on the x86 client the loss came mainly from how a
+library was called: with a different calling path the same algorithm was equivalent to X25519
+within $\pm$2\,\%, on two testbeds and with two libraries. And
+it does not say how to establish either point, since a benchmark that reports only a throughput
+difference would have attributed the loss to ML-KEM. The work is empirical: we propose no new
+cryptographic construction or optimization. What we add is the measurement, the controlled
+experiments that separate algorithm, library and ciphertext size, and an analysis plan fixed
+before the confirmatory data.
 
 The contributions are the following.
 \begin{itemize}
 \item[C1] The saturation-regime result, with a method to apply it: measurements
-of ML-KEM-768 against X25519 over object size, 1--500 concurrent workers, two client
-architectures and two client implementations, with the independently restarted run as the
-experimental unit and pre-registered equivalence tests. We use a CPU accounting identity
+of ML-KEM-768 against X25519 over object size, 1--500 concurrent workers, three client
+processors, two client implementations, two cloud providers, six network conditions and a one-node
+and a four-node store, with the independently restarted run as the experimental unit and
+pre-registered equivalence tests. We use a CPU accounting identity
 (Section~\ref{sec:cpumethod}) as a method: under client saturation the throughput ratio of two
 modes is the inverse ratio of their client CPU per request, which turns a migration question
 into a CPU measurement and a saturation check
-(Sections~\ref{sec:primary}--\ref{sec:native}).
-\item[C2] A binding artifact, and what it implies for library authors: two
-pre-registered controls on the x86 Python client show that its client-bound deficit is produced
-by a library binding that makes four foreign calls per decapsulation, and for
-\AudPadShare\,\% by the larger manifest (Section~\ref{sec:mechanism}).
+(Sections~\ref{sec:primary}--\ref{sec:deployments}).
+\item[C2] The causes of the loss, separated by controlled experiments: a pre-registered
+$2\times2\times2$ factorial on two processors splits the binding's cost into foreign calls, object
+allocation and manifest size, and comparisons of two libraries for each algorithm, of three ML-KEM
+parameter sets and of standard HPKE show which part belongs to the algorithm and which to its
+implementation (Sections~\ref{sec:mechanism} and~\ref{sec:libraries}).
 \item[C3] The storage cost: the per-object metadata cost of ML-KEM and of two
 hybrids, separated into ciphertext and encoding, scaled to fleet sizes, and set against the
 2\,KB limit that Amazon S3 places on user-defined object metadata
@@ -168,10 +162,9 @@ material describe the store, not post-quantum cryptography, and their main lesso
 known~\cite{schroeder2006}.
 
 The scope of the study is limited as follows. We do not evaluate the security of ML-KEM, side channels, or transport security,
-which is held constant. All performance statements concern one Python client stack and one small native reader, one
-single-node MinIO deployment and one cloud provider (Section~\ref{sec:validity}). The native
-reader covers the GET path of three modes only. Section~\ref{sec:pending} lists the experiments
-that remain.
+which is held constant. All performance statements concern one Python client stack and one small
+native reader, which covers the GET path only, and one S3 implementation, MinIO, on two cloud
+providers (Section~\ref{sec:validity}). Section~\ref{sec:pending} lists what remains open.
 
 This paper measures what per-object ML-KEM-768 costs against RSA-4096, X25519 and
 symmetric-only baselines on the same data path; how that cost depends on object size,
@@ -268,7 +261,7 @@ paper~\cite{bos2018}, the standard~\cite{fips203}, library benchmarks~\cite{libo
 comparative preprints~\cite{rodriguez2025,demir2025,lopez2025} give the cost and sizes of the
 three KEM operations on several processor families; they establish that platform and
 implementation matter, which is why we repeat our primary comparison on a second architecture
-and test a second implementation, but they contain no storage, concurrency or end-to-end request
+and test several implementations, but they contain no storage, concurrency or end-to-end request
 latency. At the transport level, studies of post-quantum TLS and KEMTLS
 \cite{paquin2020,sikeridis2020,sosnowski2023,giron2023,schwabe2020} measure connection
 establishment under latency, loss and bandwidth limits and decompose the handshake. They are the
@@ -298,8 +291,16 @@ the open web, combining \emph{ML-KEM}, \emph{Kyber} or \emph{X-Wing} with \emph{
 \emph{concurrency}; the queries and their outcome are logged in the artifact. This is a keyword
 search, not a systematic review. It returned primitive benchmarks, transport studies, vendor
 tutorials and the two storage designs above, but, to our knowledge, no measurement of per-object
-ML-KEM under concurrent S3 load. The search did not cover IEEE Xplore, the ACM Digital Library,
-the IACR ePrint archive or Google Scholar, which is a limitation of that statement.
+ML-KEM under concurrent S3 load. In December 2026 we extended the search to IEEE Xplore and the ACM
+Digital Library. IEEE Xplore returned 37 records for ML-KEM or Kyber together with object storage,
+cloud storage or S3, two for \emph{post-quantum} with envelope encryption, client-side encryption or
+object storage, and none for ML-KEM, Kyber or X-Wing with MinIO, object storage or envelope
+encryption. Judged by title, and by the abstract where the title mentioned storage, they propose
+security architectures, survey the field, accelerate the algorithm in hardware or benchmark it
+alone. The ACM library was searched through a general search engine restricted to its site, which
+returned implementations, accelerators and protocol studies. None measures a KEM once per object in
+an object store. The search did not cover the IACR ePrint archive or Google Scholar, which is a
+limitation of that statement.
 
 \subsection{Benchmarking Method}\label{sec:benchmethod}
 Three strands of method inform our design. Cloud instances show run-to-run and time-dependent
@@ -312,6 +313,16 @@ ask for intervals over independent repetitions and a full description of the set
 al.~\cite{schroeder2006} show that closed- and open-loop load generators produce systematically
 different behaviour; our open-loop observations are an instance of that result. For equivalence
 we follow the two one-sided tests procedure~\cite{schuirmann1987,lakens2017}.
+
+\subsection{Gaps, Objectives and Contributions}\label{sec:gaps}
+The work reviewed above leaves three gaps. \emph{G1:} no study we found measures a post-quantum
+KEM once per object on a concurrent object-store data path (Table~\ref{tab:gap}). \emph{G2:} studies
+that report a cost do not separate the KEM computation from its larger ciphertext or from the
+software that calls it. \emph{G3:} equality of performance is usually read from overlapping
+intervals or from averages, not tested. Our objectives answer them in turn: to measure the cost
+per object and find the conditions under which it reaches throughput (contribution C1); to identify
+its cause by controlled experiments (C2); to test equivalence against a margin fixed in advance
+(C1); and to quantify the storage cost that remains in every implementation (C3).
 
 \section{Design and Threat Model}\label{sec:design}\label{sec:n1design}\label{sec:hpke}
 The network and the object store are honest-but-curious for confidentiality and potentially
@@ -367,7 +378,7 @@ ML-KEM encapsulation over a bounded session (described below). A reader must nam
 mode it expects, so a planted plaintext object cannot downgrade an encrypted one.
 
 \begin{table}[!htbp]
-\caption{Key-establishment modes. Sizes in bytes; the per-object value is what every object's manifest carries.}
+\caption{Key-establishment modes. Sizes in bytes; the per-object value is what every object's manifest carries. The last three modes are comparisons in Section~\ref{sec:libraries}.}
 \label{tab:modes}
 \centering\footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -384,6 +395,10 @@ P1 & ML-KEM-768 & MLWE & 1{,}184 & 1{,}088 & yes \\
 P2 & X25519+ML-KEM-768, concatenation & both & 1{,}216 & 1{,}120 & yes \\
 P3 & X-Wing (X25519+ML-KEM-768) & both & 1{,}216 & 1{,}120 & yes \\
 N1 & ML-KEM-768 session & MLWE & 1{,}184 & 1{,}088 & yes \\
+\midrule
+K5 & ML-KEM-512 & MLWE & 800 & 768 & yes \\
+K10 & ML-KEM-1024 & MLWE & 1{,}568 & 1{,}568 & yes \\
+R3 & RSA-OAEP-3072 & factoring & 384 & 384 & no \\
 \bottomrule
 \end{tabular}}}
 \end{table}
@@ -460,11 +475,12 @@ X25519+ML-KEM-768 hybrid under the KEM identifier that the X-Wing draft~\cite{xw
 so P3 corresponds to it; we did not test interoperability. A deployed example of this approach is
 the file-encryption tool age, whose version 1.3.0 added HPKE-based hybrid ML-KEM-768 recipients
 \cite{age2025}. It shows that a per-file post-quantum KEM is already practice; we found no
-performance study of it under concurrent load. We did not
-implement or benchmark HPKE. Since an HPKE-based envelope would perform the same KEM operation
-once per object, a key schedule of a few hash calls and the same AEAD, we expect the per-object
-costs reported here to transfer, but that expectation is untested, and a new design should use
-HPKE and not this format.
+performance study of it under concurrent load. Since an HPKE-based envelope performs the same KEM
+operation once per object, a key schedule of a few hash calls and the same AEAD, the per-object costs
+reported here should transfer. We tested that in the native reader with an envelope built on the HPKE
+implementation of Go's standard library, with X25519, ML-KEM-768 and the X25519+ML-KEM-768
+hybrid as KEMs: the cost of ML-KEM relative to X25519 was the same (Section~\ref{sec:libraries}). A new
+design should use HPKE and not this format.
 
 Table~\ref{tab:claims} separates the kinds of claim this paper makes. The engineering properties
 are supported by design and by tests, not by a proof of the protocol as a whole.
@@ -481,17 +497,69 @@ Primitive security & Security inherited from ML-KEM-768, HKDF-SHA256 and AES-256
 Hybrid construction & P3 implements X-Wing and passes the draft's test vectors, so it inherits that construction's analysis & Any security property of the P2 concatenation combiner; P2 is a performance reference only \\
 Envelope & The structure of HPKE base mode (KEM, context-bound key derivation, AEAD) & HPKE conformance, or any analysis of HPKE carrying over to this format \\
 Engineering properties & Identity and version binding, authenticated chunk order and final-chunk flag, commit-last visibility, mode-downgrade rejection and session bounds, each exercised by tamper and stress tests & A formal model or proof of the storage protocol; resistance to side channels \\
-Experimental findings & Measured latency, throughput, CPU, memory, metadata and queueing behaviour of the evaluated configuration & Performance on other S3 implementations, distributed deployments, native clients other than the GET-only Go reader, other regions or hardware \\
+Experimental findings & Measured latency, throughput, CPU, memory, metadata and queueing behaviour of the evaluated configuration & Performance on other S3 implementations, on stores of more than four nodes, of native clients other than the GET-only Go reader, or on other hardware \\
 Out of scope & -- & Availability, traffic analysis, compromised endpoints, deletion, sender authentication, rollback to an older valid version, key commitment of the AEAD, and transport security (held constant) \\
 \bottomrule
 \end{tabular}}
 \end{table*}
 
 \section{Implementation and Methodology}\label{sec:method}
+Figure~\ref{fig:workflow} gives the order of the work, and the rest of this section follows it: the
+implementation (Section~\ref{sec:impl}), the testbeds and workloads (Section~\ref{sec:campaigns}) and the
+statistical analysis (Section~\ref{sec:tost}). Table~\ref{tab:parameters} lists the parameters held
+constant and the assumptions the results rest on.
+
+\begin{figure*}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+  stagebox/.style={draw, rounded corners=2pt, align=center, text width=2.75cm, minimum height=1.25cm, inner sep=3pt},
+  arr/.style={-{Latex[length=2mm]}, thick}, node distance=0.55cm]
+\node[stagebox, fill=blue!6] (plan) {\textbf{1. Plan}\\cells, test, margin and rules pushed before the data};
+\node[stagebox, right=of plan] (bed) {\textbf{2. Testbed}\\provision, tests, network and disk baselines};
+\node[stagebox, right=of bed, fill=orange!8] (run) {\textbf{3. Runs}\\randomized blocks; fixtures, warm-up, timed window, pause};
+\node[stagebox, right=of run] (val) {\textbf{4. Validate}\\checksums, schema, timers, sessions};
+\node[stagebox, right=of val] (stat) {\textbf{5. Test}\\paired ratios, TOST, Holm, sensitivity};
+\node[stagebox, right=of stat, fill=green!6] (why) {\textbf{6. Explain}\\stage timers, controls that change one factor};
+\draw[arr] (plan) -- (bed); \draw[arr] (bed) -- (run); \draw[arr] (run) -- (val);
+\draw[arr] (val) -- (stat); \draw[arr] (stat) -- (why);
+\draw[arr] (why.south) -- ++(0,-0.45) -| node[pos=0.25, fill=white, inner sep=2pt] {an unexplained result leads to a new registered experiment} (plan.south);
+\end{tikzpicture}}
+\caption{Workflow of the study. Every measured result comes from validated runs (step 4).}
+\label{fig:workflow}
+\end{figure*}
+
+\begin{table}[!htbp]
+\caption{Fixed parameters of the confirmatory campaign, and assumptions}
+\label{tab:parameters}
+\centering\footnotesize
+\adjustbox{max width=\textwidth}{\begin{tabular}{p{2.75cm}p{5.1cm}}
+\toprule
+Parameter & Value \\
+\midrule
+Warm-up, timed window & 5\,s, 20\,s \\
+Repetitions & 10; 20 at the knee cell; 50 in \lab{Power-PUT} \\
+Processes, threads & $\min(N,16)$ processes, $N$ threads in total \\
+Chunk size, upload part size & 4\,MiB, 8\,MiB \\
+Objects read by a GET run & 32, written before the run \\
+Pause between runs & until the server is quiet, at most 40\,s \\
+Garbage collection & Python's collector off in the timed window \\
+Margin, test level & $\pm$5\,\%, $\alpha=0.05$, Holm over 8 cells \\
+\midrule
+Assumption & Where it is examined \\
+\midrule
+Runs, not requests, are independent & Section~\ref{sec:campaigns} \\
+Mean log ratios are near normal & bootstrap check, Section~\ref{sec:primary} \\
+Modes meet the same store state & shuffled blocks, Section~\ref{sec:validity} \\
+ML-KEM, HKDF and AES-GCM are secure & taken as given, Table~\ref{tab:claims} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
 \subsection{Implementation}\label{sec:impl}
 Figure~\ref{fig:arch} shows the system and Table~\ref{tab:components} its components. The client,
-harness and analysis are written in Python~\PythonVersion; the project comprises \LocTotal{}
-non-blank lines of code, including \TestCount{} automated tests.
+harness and analysis are written in Python~\PythonVersion, the second client in Go; the project comprises \AzLocTotal{}
+non-blank lines of code, including \AzTestCount{} automated tests.
 
 \begin{figure*}[!htbp]
 \centering
@@ -608,7 +676,7 @@ A validator checks every data set before analysis and refuses it if any check fa
 all files; a complete schema with correct types for every record; that no request's stage times
 exceed its total; that per run the 99th percentile of unaccounted time stays below 2\,\% of the
 request time and below 1\,\% in aggregate; and that no N1 session exceeds its bound. The
-\TestCount{} automated tests cover the cryptographic core, the commit protocol, tampering (bit flips; deleted, reordered, duplicated, truncated or extended chunks; swapped, replayed or relabelled manifests; mode downgrade), that manifests contain no secret material and private-key files are protected, session bounds under concurrent stress, and
+\AzTestCount{} automated tests cover the cryptographic core, the commit protocol, tampering (bit flips; deleted, reordered, duplicated, truncated or extended chunks; swapped, replayed or relabelled manifests; mode downgrade), that manifests contain no secret material and private-key files are protected, session bounds under concurrent stress, and
 end-to-end runs against a live MinIO.
 
 A single script provisions and operates the cloud testbed: it creates both instances in one
@@ -619,14 +687,25 @@ detached session, fetches results and stops or deletes all resources. Before lau
 estimates the run time and cost of each experiment configuration. To bound cost, both instances
 stop themselves when idle, and the client stops itself shortly after an experiment completes.
 
+Several variants of the key-establishment step exist only for the controlled experiments. ML-KEM-768
+also runs through a single foreign call to liboqs and through OpenSSL; X25519 also runs through
+libsodium (PyNaCl~1.6.2); ML-KEM-512, ML-KEM-1024 (liboqs, one call) and RSA-3072 extend the
+baselines. For the factorial experiment, eight variants of decapsulation combine one or four foreign
+calls, with or without allocation of a key-encapsulation object, and a manifest with or without
+\RevMetaIntrinsic{} additional ciphertext bytes; a small C function allocates inside one call, and calls to
+an empty function add crossings without allocation. Tests check that every variant interoperates
+with the plain implementation.
+
 As a second client (Section~\ref{sec:native}) we wrote a deliberately small reader in
 Go (\AudNGo): the GET path of modes B2, P1 and P3, with ML-KEM-768, X25519, HKDF, SHA-3 and
-AES-GCM from Go's standard library and the MinIO Go SDK. A test opens objects written by the
+AES-GCM from Go's standard library and the MinIO Go SDK. For the second campaign it also
+reads with ML-KEM-768 and X25519 from a second library, CIRCL~1.6.5, and reads objects protected
+with standard HPKE base mode. A test opens objects written by the
 Python client in all three modes and several sizes and rejects modified ciphertexts and a wrong
 expected mode, so the two clients agree on the object format. Because Go's ML-KEM takes keys
 as seeds, the recipient keys for this client are generated from seeds on the Python side. Its
-benchmark runs goroutines in one process and reports throughput, process CPU and latency; it
-has no stage timers.
+benchmark runs goroutines in one process and reports throughput, process CPU, latency and, from
+the language runtime, garbage-collection and scheduler-waiting time; it has no stage timers.
 
 A summarizer streams the compressed request records of each experiment once and writes one row
 per run. A statistics stage computes intervals, paired equivalence tests, bottleneck labels and
@@ -634,8 +713,8 @@ the queueing models. A final stage generates every figure, table and number in t
 \LaTeX{} macros, so no result is typed by hand.
 
 \subsection{Testbeds and Workloads}\label{sec:campaigns}
-The study has an exploratory campaign, a confirmatory campaign and a set of follow-up
-experiments, which we never pool.
+The study has an exploratory campaign, a confirmatory campaign, a set of follow-up
+experiments and a second campaign on another cloud provider, which we never pool.
 
 The \emph{exploratory campaign} (\TotalRuns{} runs, \TotalRequestsM{} million
 requests) covers the full matrix with five repetitions per configuration: 1--500 workers,
@@ -690,6 +769,19 @@ Label & Batch & Client & Runs & Purpose \\
 \lab{Control-Binding} & L & x86 & \AudLRuns & ML-KEM through one foreign call \\
 \lab{Allocator} & M, MT & x86 & \AudAllocRuns & diagnostic, 1\,MiB PUT \\
 \lab{Native-GET} & N & x86 & \AudNRuns & native (Go) reader, GET only \\
+\midrule
+\multicolumn{5}{l}{\emph{Second campaign (Azure)}} \\
+\lab{Factorial-x86} & Q & x86 & 200 & causes of the binding's cost \\
+\lab{Factorial-ARM} & R & ARM & 110 & the same on ARM \\
+\lab{Power-ARM} & S & ARM & 200 & two cells, 50 repetitions \\
+\lab{Libraries} & U & x86 & 240 & libraries, parameter sets, RSA-3072 \\
+\lab{Native-Cores} & T & x86 & 180 & native reader, 1--16 cores \\
+\lab{Native-Libraries} & V & x86 & 80 & CIRCL and HPKE \\
+\lab{Network} & W & x86 & 240 & delay, loss, bandwidth \\
+\lab{Long-Runs} & X1, X2 & x86 & 10, 20 & 10\,min and 2\,min runs \\
+\lab{Distributed} & Y & 2 x86 & 90 & four-node store, two clients \\
+\lab{Allocator-2} & Z, ZT & x86 & 100 & allocator diagnostic repeated \\
+\lab{Key-Service} & KMS & x86 & -- & remote unwrap, latency only \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -709,7 +801,17 @@ the hosted repository before its first run, and is analysed separately; none is 
 the confirmatory campaign. They ran on the x86 instance types of the confirmatory campaign with a new server
 instance.
 
-In every testbed the client and MinIO run on two instances in one cluster placement group; MinIO
+The \emph{second campaign} (\AzRuns{} runs with the Python client and \AzNativeRuns{} with the
+native one, \AzRequests{} million requests, \AzFailures{} failures and \AzStalls{} stalls) answers
+questions the earlier ones left open and tests the main result on other hardware. It ran in
+December 2026 on Microsoft Azure (region Sweden Central), where processors, network and storage
+differ from AWS. Every batch contains its own X25519 and ML-KEM-768 runs, so every ratio is formed
+within a batch. Cells, repetitions, seeds and one decision rule per batch were pushed to the public
+repository before the first run; changes are listed in Section~\ref{sec:deviations}. Except where
+stated, a run has the parameters of Table~\ref{tab:parameters}, objects have 64\,KiB, and each cell has
+ten repetitions.
+
+In the AWS testbeds the client and MinIO run on two instances in one cluster placement group; MinIO
 is a single node in Docker with host networking on an \ServerType{} instance (16 vCPU, local
 NVMe, XFS). The exploratory campaign ran in AWS region \Region{} with a \ClientType{} client
 (\ClientCPU, \ClientVCPU{} vCPU, \ClientRAMGiB\,GiB): \LinkGbit\,Gbit/s between the hosts,
@@ -720,6 +822,16 @@ c7g.4xlarge client (\ArmClientCPU, 16 vCPU) and a new server of the same type
 (\ArmLinkGbit\,Gbit/s, \ArmRtt\,ms, \ArmDiskRead/\ArmDiskWrite\,MiB/s). Because the ARM testbed
 has a different server instance and network path, we compare ratios between modes across
 architectures, never absolute throughput.
+
+The Azure testbeds use one availability zone and one proximity placement group. The single-node
+store runs on a D16ds\_v6 server (16 vCPU, 64\,GiB, local NVMe); the clients are a D16s\_v6 (Intel Xeon
+Platinum 8573C, 16 vCPU) and a D16ps\_v5 (Ampere Altra, Neoverse-N1 cores, 16 vCPU), with
+\AzLinkXeight{} and \AzLinkArm\,Gbit/s to the server and \AzDiskReadXeight/\AzDiskWriteXeight\,MiB/s disk
+read/write. The distributed store has four D8ds\_v6 nodes with one drive each and MinIO's default
+erasure coding for four drives, behind two D16s\_v6 clients (\AzLinkDist\,Gbit/s each) whose measured windows
+start together. Network conditions are emulated on the client with the Linux \texttt{netem} queueing
+discipline in both directions and verified before each batch: a small HTTP request takes
+\AzRttZero\,ms without emulation and \AzRttFive{} and \AzRttFifty\,ms with 5 and 50\,ms of added round trip.
 
 PUT and GET are measured separately, mostly in a closed loop. Each run has a 5\,s warm-up and a
 20\,s measured phase. The exploratory campaign measures concurrency 1--500 at 64\,KiB and
@@ -774,13 +886,20 @@ interval for estimation. A cell whose 90\,\% interval lies wholly outside the bo
 difference''.
 
 The margin of five percent is our smallest effect of interest and was fixed in advance, as the
-margin the exploratory campaign had already used. Its practical meaning is a provisioning one: a
+margin the exploratory campaign had already used. It is an engineering choice, not a published
+service-level objective, and we know of no general one for object stores. Its
+practical meaning is a provisioning one: a
 5\,\% loss of capacity raises utilization by the same factor, so a deployment planned at or
 below \RevMarginUtil{} of peak throughput stays under the stability boundary we measure for
 this store (supplementary material) and needs no additional capacity. That argument uses a result of this
-study and was made after the fact; an operator with a tighter target needs a tighter margin,
-which is why we report sensitivity at $\pm$2\,\% and $\pm$10\,\%
-\cite{lakens2017}.
+study and was made after the fact. In a closed loop the margin also bounds mean latency: with a
+fixed number of workers, mean response time is the number of workers divided by throughput, so a
+5\,\% loss of throughput is a 5\,\% longer mean response. It does not bound tail latency, on which
+objectives for interactive services are usually written. A service with such an objective should
+not rely on the $\pm$5\,\% verdict: it needs the tail ratios of Table~\ref{tab:tails} and a tighter
+margin, which is why we also report sensitivity at $\pm$2\,\% and $\pm$10\,\%
+\cite{lakens2017}. The saturated cell passes at $\pm$5\,\% on x86 and fails at $\pm$2\,\% on
+both architectures.
 
 The pre-registered hypothesis is the ratio P1/B2 in eight
 closed-loop cells chosen before the campaign: 64\,KiB GET at 128 and 500 workers; 64\,KiB PUT at
@@ -818,8 +937,12 @@ ratio of their client CPU per request,
 \[\frac{X_a}{X_b}=\frac{c_b}{c_a}.\]
 This is an accounting identity, not an empirical finding and not a model with free parameters:
 evaluated on the runs it describes, its error measures only how equal the core counts of the two
-modes are. We use it as a method, in two ways. It localizes a throughput difference: if the
-identity holds, the difference has no source other than client CPU. And it gives an operator a
+modes are. We use it in two ways. It localizes a throughput difference: if the
+identity holds, the difference appears as client CPU per request and not as idle time. It does not say
+what caused the extra CPU, and it is not evidence of cause: any change that raises CPU per request
+satisfies it equally well. Statements about cause in this paper rest on the controlled experiments of
+Section~\ref{sec:mechanism}, in which one factor is changed at a time, and not on the identity. Second,
+it gives an operator a
 procedure: measure CPU per request for the current and the candidate mode on the real client,
 check whether the client is saturated, and read off the expected change.
 
@@ -840,9 +963,10 @@ applying it to the other experiments was decided afterwards and is exploratory
 
 The identity becomes a prediction only when applied to data it
 was not computed from. We did that once, with a ratio fixed before two follow-up experiments;
-it missed (Section~\ref{sec:mechanism}).
+it missed (Section~\ref{sec:mechanism}). A ratio measured in one experiment should therefore not be
+carried over to another.
 
-There were five deviations from the pre-registration.
+There were eight deviations from the pre-registration.
 (1) The first attempt at \lab{Primary-x86} (batch E) was cut off after 134 of 300 runs when an account-level spending
 guard stopped both instances. Its data was never downloaded or analysed; the batch was restarted
 from its first run with the same configuration and seed. (2) \lab{Profiling} was run twice,
@@ -851,7 +975,13 @@ unusable. (3) The stall rule is applied to closed-loop runs only, since open-loo
 fixed by the offered rate. (4) The pre-registration of \lab{Control-Binding} was pushed five minutes after
 \lab{Control-Manifest} had started; it concerns \lab{Control-Binding} and a prediction for
 \lab{Control-Manifest}, none of whose data had been downloaded. (5) The disk baseline of the
-testbed of the follow-up experiments did not complete; its network baseline did.
+testbed of the follow-up experiments did not complete; its network baseline did. (6) The second
+campaign was registered for storage-optimized servers whose quota the provider did not grant; the
+change to the servers of Section~\ref{sec:campaigns} was registered before any of its data existed.
+(7) \lab{Factorial-ARM}, \lab{Power-ARM} and \lab{Distributed} ran from code commits that had not yet
+been pushed; they differ from the pushed registration only in deployment scripts and a trial
+configuration. (8) Short trials preceded each part of that campaign to check the software and the
+automatic shutdown; as registered, they are kept and are not part of any result.
 
 Several analyses were not pre-specified. The pre-registration fixed the primary family, its test and the
 training and held-out split. It did not fix the following, which were chosen during analysis and
@@ -862,7 +992,11 @@ Section~\ref{sec:mechanism};
 the single-thread timing of the native reader's key recovery;
 the bootstrap check; the definition of the knee as twice the light-load response time; the
 functional form of the load-dependent model; the order-and-time regression of
-Section~\ref{sec:validity}; and the layout of the session and hybrid tables.
+Section~\ref{sec:validity}; and the layout of the session and hybrid tables. For the second campaign,
+the registration declares the parameter-set, long-run, key-service and key-derivation comparisons
+descriptive or exploratory; comparing ML-KEM-512 and ML-KEM-1024 with the one-call ML-KEM-768, which
+shares their calling path, the byte accounting of the 1\,Gbit/s cell and the server load of
+\lab{Distributed} were added during analysis.
 
 \section{Results}\label{sec:results}
 \subsection{Per-Object Cost}\label{sec:percost}
@@ -1039,6 +1173,25 @@ Table~\ref{tab:cpuprimary} gives the ratio of client CPU per request. Its interv
 CPU than X25519; on 64\,KiB PUT it needs slightly less, as its encapsulation is cheaper than
 X25519's ephemeral key generation and exchange.
 
+Equal throughput does not imply equal tail latency, so Table~\ref{tab:tails} gives the ratios of the
+95th, 99th and 99.9th latency percentiles. This analysis was added for this revision and is
+exploratory. In the saturated cell the
+ratios lie between \JrTailHotLo{} and \JrTailHotHi{} on the two architectures, a smaller difference than
+in throughput. Over all \JrTailTotal{} ratios the interval lies above 1 in \JrTailAbove{} and below 1 in
+\JrTailBelow. The largest is the 99.9th percentile of 1\,MiB GET on ARM, \JrTailWorst{} (90\,\% CI
+\JrTailWorstCI): its interval is too wide to size the effect, but it does not support a
+claim of equal service quality for that workload at that percentile. For most cells beyond 64\,KiB GET the
+intervals at the 99.9th percentile are wider than $\pm$5\,\%, so these data neither show nor exclude
+a difference there.
+
+\begin{table*}[!htbp]
+\caption{Tail latency in the primary cells: paired ratio ML-KEM-768/X25519 of the 95th, 99th and 99.9th percentile of request latency, with 90\,\% intervals (exploratory, unadjusted). Above 1, ML-KEM is slower.}
+\label{tab:tails}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{\input{tab-tails.tex}}
+\end{table*}
+
 The verdicts were checked for sensitivity to the test, the margin and stalled runs. A percentile bootstrap reproduces the unadjusted $t$-based verdict in
 \RevBootAgree{} of \RevBootTotal{} cells; the exception is the ARM client-bound cell, whose
 interval sits on the 0.95 bound and which the bootstrap places just inside it. At $\pm$10\,\% all 8 x86 cells and \ArmPrimaryEqTenPct{} ARM cells are
@@ -1177,8 +1330,7 @@ deficit in the saturated cell is produced by how the binding invokes the library
 ML-KEM is equivalent to X25519 within $\pm$2\,\%. The two controls are independent and their
 effects need not add up: the one-call modes carry the larger manifest and still match X25519.
 The deficit itself was observed in three independent experiments on two server instances
-(\RevHotRatio, \AudJFullRatio{} and \AudLFullRatio). The controls were not run on ARM
-(Section~\ref{sec:validity}).
+(\RevHotRatio, \AudJFullRatio{} and \AudLFullRatio).
 
 The one advance prediction missed. Before \lab{Control-Manifest} and
 \lab{Control-Binding} we fixed a predicted ratio of \AudPredicted{} from the CPU ratio measured
@@ -1187,10 +1339,46 @@ in \lab{Primary-x86}. The observed ratios differed from it by \AudPredictionErro
 identity holds within an experiment; it did not carry a ratio exactly from one experiment to the
 next.
 
-\finding{3}{On the x86 Python client, the \RevHotDeficit\,\% deficit in the saturated cell is
-produced by the binding, which makes four foreign calls per decapsulation: with one call
-ML-KEM is equivalent to X25519 within $\pm$2\,\% (\AudBindReleasedRatio{} of its throughput).
-The larger manifest accounts for \AudPadShare\,\% of the deficit.}
+These controls change the binding as a whole. The second campaign takes it apart.
+\lab{Factorial-x86} crosses three factors on ML-KEM-768 decapsulation: one or four foreign calls, no
+object or a new key-encapsulation object per operation, and ML-KEM's manifest or one with a further
+\RevMetaIntrinsic{} bytes (Table~\ref{tab:factorial}). On this client, with another processor and
+another cloud provider, the binding again costs \AzQBindingLoss\,\% of throughput (ratio \AzQBinding,
+90\,\% CI \AzQBindingCI). Three further foreign calls cost \AzQMainCallsLoss\,\%, the additional manifest bytes
+\AzQMainManifestLoss\,\%, and object allocation \AzQMainAllocLoss\,\%. The three effects are independent: no interaction is
+significant (smallest adjusted $p=\AzQInteractionP$), so they multiply. The binding is another \AzQPythonLoss\,\%
+slower than the variant with the same four calls and the same allocation; that remainder is its
+Python code. With one call and no allocation ML-KEM reaches \AzQOneCall{} (\AzQOneCallCI) of X25519's
+throughput, equivalent within $\pm$2\,\%, which reproduces \lab{Control-Binding}. The manifest factor
+adds bytes to ML-KEM's own manifest, so it gives the price of a kilobyte of metadata and is not a
+fourth part of the deficit. At one worker none of the three factors has a significant effect
+(smallest adjusted $p=\AzQOneMinP$).
+
+\begin{table*}[!htbp]
+\caption{Factorial experiment on ML-KEM-768 decapsulation, 64\,KiB GET, 500 workers, ten repetitions: main effects on throughput (ratio of the two levels, averaged over the other factors) with Holm-adjusted $p$-values over the three effects, and selected cells against X25519. 90\,\% intervals.}
+\label{tab:factorial}
+\centering\footnotesize
+\adjustbox{max width=\textwidth}{\input{tab-factorial.tex}}
+\end{table*}
+
+The ARM result did not repeat. The registered question for \lab{Factorial-ARM} was whether the binding also
+explains the deficit on ARM. On the Ampere Altra client there was no deficit to explain: the binding
+reached \AzRBinding{} (\AzRBindingCI) of X25519's throughput, and by the registered rule the result is
+\emph{\AzRVerdict}. \lab{Power-ARM} confirms it with 50 repetitions: \AzSGet{} (\AzSGetCI), equivalent
+within $\pm$2\,\%, and \AzSPut{} (\AzSPutCI) for 64\,KiB PUT at 128 workers, equivalent within $\pm$5\,\%
+after correction ($p_{\mathrm{Holm}}=\AzSPutP$). Two observations limit what follows from this. The factors work in the same
+direction as on x86 (foreign calls \AzRMainCallsLoss\,\%, manifest \AzRMainManifestLoss\,\%), but here
+they offset an advantage: with one call ML-KEM is \AzROneCallLoss\,\% \emph{faster} than X25519
+(\AzROneCall, \AzROneCallCI). And this client was less saturated than the others, with
+\AzRHostLo--\AzRHostHi\,\% of its CPU in use against \AzQHostLo--\AzQHostHi\,\% on x86; its CPU per request was \AzRBindingCpu{}
+times X25519's, which under full saturation would imply a ratio of \AzRImplied. The
+\ArmHotDeficit\,\% deficit on Graviton3 stands as measured. Together the two ARM clients show that the
+deficit is a property of a processor, library and load, and not of the instruction set.
+
+\finding{3}{On two x86 testbeds the Python client's deficit of \RevHotDeficit{} and \AzQBindingLoss\,\% is
+produced by the binding: by its foreign calls (\AzQMainCallsLoss\,\%), its Python code
+(\AzQPythonLoss\,\%) and, slightly, its object allocation. With one call ML-KEM is equivalent to X25519 within
+$\pm$2\,\%. Of two ARM clients, one shows the deficit and one does not.}
 
 If the Python client's deficit is a binding artifact, does a compiled client show none? We
 wrote a reader in Go that implements the GET path of modes B2, P1 and P3 and opens objects
@@ -1232,9 +1420,136 @@ With 16 cores the reader does not meet the saturation criterion
 X-Wing \AudNMidXwingDeficit\,\% slower, with wider intervals (Section~\ref{sec:anomalies}).
 
 \finding{4}{A native reader saturated on one core is \AudNOneMlkemDeficit\,\% slower with ML-KEM
-and \AudNOneXwingDeficit\,\% with X-Wing. Across the clients measured, the saturated-client cost
-of ML-KEM ranged from equivalence within $\pm$2\,\% (liboqs through one call) to
-\AudNOneMlkemDeficit\,\% (Go's standard library).}
+and \AudNOneXwingDeficit\,\% with X-Wing when it uses Go's standard library.}
+
+\subsection{Other Libraries, Parameter Sets and HPKE}\label{sec:libraries}
+The clients above differ in language and in library at once. \lab{Libraries} varies the library and the
+algorithm within the Python client (Table~\ref{tab:libraries}). The registered comparison pairs
+ML-KEM-768 from two libraries, each reached through one call (liboqs and OpenSSL), with X25519 from two
+libraries (OpenSSL and libsodium). All four ratios lie between \AzUPairLo{} and \AzUPairHi; none
+is a deficit, and all are equivalent within $\pm$2\,\%. The binding, in the same experiment, is at
+\AzUBindingEcdh. A small cost remains in the OpenSSL variant, whose interval \AzUOpensslEcdhCI{} excludes 1.
+
+\begin{table*}[!htbp]
+\caption{\lab{Libraries}: key-establishment time at one worker, and throughput and client CPU per request relative to X25519 from OpenSSL in the saturated cell (90\,\% intervals, ten repetitions). ``Equivalent at'' gives the tighter of $\pm$2\,\% and $\pm$5\,\% at which the pair is equivalent (unadjusted).}
+\label{tab:libraries}
+\centering\footnotesize
+\adjustbox{max width=\textwidth}{\input{tab-libraries.tex}}
+\end{table*}
+
+The parameter set matters little. Against ML-KEM-768 through the same one-call path, ML-KEM-512 reaches
+\AzUFiveDirect{} (\AzUFiveDirectCI) and ML-KEM-1024 \AzUTenDirect{} (\AzUTenDirectCI) of the throughput, so
+moving to the highest security category costs less than the binding does. RSA-3072 does not make RSA
+competitive: its decapsulation takes \AzKeRsa\,ms against \AzKeDirect\,ms for ML-KEM-768, and it delivers
+\AzURsaEcdh{} of X25519's throughput in the saturated cell and \AzURsaOne{} at one worker.
+
+The native reader shows the same dependence on the library (\lab{Native-Libraries},
+Table~\ref{tab:nativelibs}). Saturated on one core of the second testbed, ML-KEM from Go's standard
+library reaches \AzVStd{} of X25519's throughput, as on the first testbed (\AudNOneMlkemThr). With both
+algorithms from CIRCL the ratio is \AzVCircl{} (\AzVCirclCI): no deficit by the registered rule, equivalent within $\pm$5\,\%
+but not $\pm$2\,\%. Within one language, therefore, the choice of library
+changes the cost from \AzVStdLoss{} to \AzVCirclLoss\,\%.
+
+Standard HPKE carries the same relative cost. With the envelope built on HPKE base mode, ML-KEM-768 reaches
+\AzVHpke{} (\AzVHpkeCI) of X25519's throughput and the X25519+ML-KEM-768 hybrid \AzVHpkeXwing{}
+(\AzVHpkeXwingCI), against \AzVStd{} and \AzVStdXwing{} with our envelope. HPKE itself is not slower
+than our envelope; its ratio to it is \AzVHpkeEcdh{} to \AzVHpkeOwn{} for the three KEMs. The results of this paper thus
+transfer to the standard construction in this client, where it was tested.
+
+\begin{table}[!htbp]
+\caption{\lab{Native-Libraries}: native reader saturated on one core, 64\,KiB GET, 128 workers (90\,\% intervals, ten repetitions). ``Rule'' is the deficit rule of Section~\ref{sec:cpumethod}.}
+\label{tab:nativelibs}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\adjustbox{max width=\textwidth}{\input{tab-nativelibs.tex}}
+\end{table}
+
+One core is an artificial limit, so \lab{Native-Cores} gives the reader 1 to 16 cores
+(Fig.~\ref{fig:cores}, Table~\ref{tab:cores}). ML-KEM is slower at every size, by \AzTLossLo{} to \AzTLossHi\,\%,
+although with 16 cores the reader uses only \AzTSixteenCores{} of them. That is the unsaturated deficit first
+seen in \lab{Native-GET}, and two explanations were registered. The first is the language runtime:
+the reader is held back by its own scheduling before its cores are busy. It is supported, since
+goroutines wait at least \AzTWaitDeficit\,\textmu s per request for a processor in every cell with a
+deficit and at most \AzTWaitNone\,\textmu s in the one cell without. The second is
+garbage collection. It is also supported: when the collector runs less often (\texttt{GOGC=800}), throughput with 16 cores rises
+by \AzTLazyGain\,\%, and ML-KEM reaches \AzTLazyMlkem{} (\AzTLazyMlkemCI) and X-Wing \AzTLazyXwing{} of
+X25519, ML-KEM equivalent within $\pm$2\,\%. The two are not independent, because collection work competes with requests
+for processors. The extra CPU did not disappear: ML-KEM still needs \AzTLazyCpu{} times X25519's
+CPU per request there, but the reader uses only \AzTLazyCoresLo--\AzTLazyCoresHi{} cores and has CPU to spare. A
+compiled client can thus be limited by its runtime while its process CPU looks moderate.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{fig-cores.pdf}
+\caption{\lab{Native-Cores}: throughput of the native reader relative to X25519 by number of cores (90\,\% intervals, ten repetitions). Open markers: 16 cores with a less frequent garbage collector. Shaded: $\pm$5\,\%.}
+\label{fig:cores}
+\end{figure}
+
+\begin{table}[!htbp]
+\caption{\lab{Native-Cores}: 64\,KiB GET, 128 workers. GOGC sets the heap growth, in per cent, that starts a collection (default 100). ``Cores used'' is for X25519; ``Wait'' is the time goroutines wait for a processor, per request, with ML-KEM. Two neighbouring virtual cores share a physical core.}
+\label{tab:cores}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\adjustbox{max width=\textwidth}{\input{tab-cores.tex}}
+\end{table}
+
+\finding{5}{The library decides the cost. ML-KEM-768 is equivalent to X25519 within $\pm$2\,\% in Python when reached by
+one call, from liboqs or OpenSSL; in Go it costs \AzVStdLoss\,\% with one library and \AzVCirclLoss\,\% with
+another. Standard HPKE and a higher parameter set do not change the picture.}
+
+\subsection{Networks, Long Runs, a Distributed Store and Remote Keys}\label{sec:deployments}
+The measurements so far use a fast network, short windows and one storage node. This section changes
+each in turn, with the standard binding, the slowest ML-KEM path of the Python client.
+
+\emph{Network.} Table~\ref{tab:network} gives the ratio under six conditions. With 50\,ms of added round trip the client
+waits instead of computing (\AzWFiftyCpu\,\% CPU) and the modes are equal to within 0.1\,\%. Random packet loss of
+0.1 and 1\,\% leaves the client saturated and the deficit in place (\AzWLossLowGet{} and \AzWLossHighGet).
+With 5\,ms the estimate is similar (\AzWFiveGet), but its interval is too wide for the rule. The 1\,Gbit/s link is
+the one case in which ML-KEM lost throughput with an idle client (\AzWGbitCpu\,\% CPU): \AzWGbitGet{} on GET and
+\AzWGbitPut{} on PUT. There the link is full, and the loss is the larger manifest: a GET moves \AzWireMlkem{} bytes
+with ML-KEM and \AzWireEcdh{} with X25519, a ratio of \AzWireRatio. The loss on a full link is therefore the ratio of the bytes; it is
+2\,\% for 64\,KiB objects and shrinks in proportion to object size. For PUT, the other conditions show no deficit, with wide
+intervals where the server varies.
+
+\begin{table*}[!htbp]
+\caption{\lab{Network}: emulated network conditions, Python client with the standard binding, ten repetitions, 90\,\% intervals. CPU is the client host's. Delay is added to the round trip; loss and bandwidth apply to each direction.}
+\label{tab:network}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\adjustbox{max width=\textwidth}{\input{tab-network.tex}}
+\end{table*}
+
+\emph{Long runs.} \lab{Long-Runs} leaves Python's garbage collector on. In ten-minute runs of a mixed open-loop
+workload (2{,}000 requests/s, 70\,\% GET, \AzXRequests{} million requests in all), ML-KEM raises mean response time by a factor of
+\AzXMean{} (\AzXMeanCI) and the 99th percentile by \AzXTail{} (\AzXTailCI); client CPU per request rises by \AzXCpu. The median request time
+drifted by at most \AzXDrift\,\% between the halves of a run, so no slow effect appeared in this time. In the
+saturated cell, windows of 120\,s with the collector on give \AzXHot{} (\AzXHotCI), the same deficit as 20\,s
+windows with it off (\AzQBinding).
+
+\emph{Distributed store.} \lab{Distributed} reads from and writes to four nodes with erasure coding, from two clients at
+once (Table~\ref{tab:distributed}). In all three registered cells ML-KEM is equivalent to X25519 within
+$\pm$5\,\% after correction (largest $p_{\mathrm{Holm}}=\AzYMaxP$). On GET the servers are the limit, at
+\AzYGetMidServer--\AzYGetHotServer\,\% of their CPU, while the clients use about half of theirs, so the clients have CPU to spare for ML-KEM. ML-KEM's intervals still exclude
+1 on GET (\AzYGetMid{} and \AzYGetHot). X-Wing is close behind (\AzYGetMidXwing{} and \AzYGetHotXwing).
+
+\begin{table*}[!htbp]
+\caption{\lab{Distributed}: four MinIO nodes with erasure coding and two client hosts, ten repetitions. Throughput is the sum over clients; CPU is the mean over hosts in the measured windows. Verdict: TOST at $\pm$5\,\%, Holm-adjusted over the three cells. X-Wing is exploratory. 90\,\% intervals.}
+\label{tab:distributed}
+\centering\footnotesize
+\adjustbox{max width=\textwidth}{\input{tab-distributed.tex}}
+\end{table*}
+
+\emph{Remote key service.} Many deployments leave the private key in a managed service and unwrap each data
+key there. We timed \AzKmsN{} sequential RSA-3072 unwraps with a software-protected key in Azure Key Vault, in the region of the
+client (\lab{Key-Service}, descriptive). The median is \AzKmsRemoteMedian\,ms and the 99th percentile \AzKmsRemoteTail\,ms, against
+\AzKmsLocalMedian{} and \AzKmsLocalTail\,ms for the same operation in the client's process. A request to the service without a
+key operation already takes \AzKmsApiMedian\,ms, so the cost is the call and not the cryptography. Compared with
+\AzKeDirect\,ms for a local ML-KEM decapsulation, where the key is held decides far more than which
+algorithm is used. These are latencies of one service tier without concurrency.
+
+\finding{6}{The deficit needs a saturated client: it survives packet loss and longer runs, and disappears when a
+50\,ms round trip or a four-node store sets the pace. On a full 1\,Gbit/s link ML-KEM costs its
+additional bytes, \AzWGbitGetLoss\,\% for 64\,KiB objects.}
 
 \subsection{Hybrid Key Establishment}\label{sec:hybrid}
 We first give the cost of the hybrids per object. X-Wing takes \RevKeXwingPut\,ms on PUT and \RevKeXwingGet\,ms on GET on
@@ -1314,7 +1629,7 @@ data; they overstate both the bytes and the request count of a metadata-based de
 \adjustbox{max width=\textwidth}{\input{tab-meta.tex}}
 \end{table}
 
-\finding{5}{Against X25519, ML-KEM-768 adds \RevMetaIntrinsic{} bytes of ciphertext per object,
+\finding{7}{Against X25519, ML-KEM-768 adds \RevMetaIntrinsic{} bytes of ciphertext per object,
 and \RevMetaExtraMLKEM{} in our JSON encoding: irrelevant for large objects, dominant for
 kilobyte-sized ones, and \RevMetaIntrinsicBillionTB--\RevMetaBillionTB\,TB per billion objects
 before redundancy.}
@@ -1376,33 +1691,35 @@ The same reasoning applies to the choice between ML-KEM and a hybrid: where the 
 bottleneck the hybrid costs only \RevMetaXwingOverMLKEM{} bytes per object, and where it is, the
 cost is the throughput difference reported in Section~\ref{sec:hybrid}.
 
-\finding{6}{Sessions trade compromise scope for a
+\finding{8}{Sessions trade compromise scope for a
 \RevSessCpuSavingLo--\RevSessCpuSavingHi\,\% saving in client CPU. That saving
 becomes throughput only on client-bound workloads; a bound of 10 objects captures most of it.}
 
 \subsection{Open Anomalies}\label{sec:anomalies}
-Five observations are not explained by anything above. We list them together so that they are
-not read past.
+Five observations did not fit the explanations above when they were first seen. The second campaign
+tested three of them; two of these now have an explanation, and the third has lost the one it had.
 
-(A1) Key derivation on GET at one worker is slower with ML-KEM. At one worker the key-derivation stage is
+(A1, explained in part) Key derivation on GET at one worker is slower with ML-KEM. At one worker the key-derivation stage is
 +\RevGetStageKdfDelta\,\textmu s (x86) and +\ArmGetStageKdfDelta\,\textmu s (ARM) slower on GET
 with ML-KEM than with X25519, although its inputs have the same length in both modes. The
 padded-manifest control does not show it (+\AudKdfOverPadGet\,\textmu s for ML-KEM over the
-padded control), so it is not an effect of manifest size. We have no explanation.
+padded control), so it is not an effect of manifest size. \lab{Libraries} shows that it is not an effect of ML-KEM either. The stage takes
+\AzKdfSameLo--\AzKdfSameHi\,\textmu s whenever the preceding key recovery used OpenSSL, which also computes the
+derivation, including ML-KEM from OpenSSL (\AzKdfOpenssl\,\textmu s); it takes \AzKdfOtherLo--\AzKdfOtherHi\,\textmu s whenever it used
+another library, including X25519 from libsodium (\AzKdfSodium\,\textmu s). The extra time follows the change of library.
+A cache effect of entering a second library would explain it; we did not measure caches.
 
-(A2) The native reader shows a deficit without saturation. In \lab{Native-GET} with 16 cores and 128
+(A2, explained) The native reader shows a deficit without saturation. In \lab{Native-GET} with 16 cores and 128
 workers ML-KEM is \AudNMidMlkemDeficit\,\% and X-Wing \AudNMidXwingDeficit\,\% slower than
 X25519, in a cell that does not meet the pre-registered saturation criterion
-(\AudNMidCores{} cores in use). Two cautions apply: the 16 virtual CPUs are 8 physical cores, and
-the reader's CPU per request is two to three times higher with 16 cores than with one, which
-suggests runtime overhead that makes ``cores in use'' a soft measure of saturation here. This
-result is the one exception to the statement that ML-KEM lowered throughput only at or near
-client saturation.
+(\AudNMidCores{} cores in use). \lab{Native-Cores} reproduces it and supports both registered explanations, waiting for the
+runtime's scheduler and garbage collection (Section~\ref{sec:libraries}). The criterion of 0.95 of the available cores was
+thus too strict for a client with a managed runtime.
 
 (A3) X-Wing is below X25519 in a Python cell we call unsaturated. At 64\,KiB GET with 128
 workers X-Wing is \RevXwingMidDeficit\,\% (x86) and \ArmXwingMidDeficit\,\% (ARM) slower than
 X25519 (Table~\ref{tab:secondary}), although by our criterion that cell is not saturated. The
-client is the busiest resource there, so this may be near-saturation; we did not test it.
+client is the busiest resource there, so this may be near-saturation; we did not test it, and it remains open.
 
 (A4) In some exploratory cells ML-KEM was faster than X25519 at one worker. By the deficit rule, ML-KEM has an
 advantage in \AudSweepAdvantages{} cells of the exploratory campaign, both PUT at one worker
@@ -1412,19 +1729,19 @@ corresponding cells of \lab{Hybrid-Matrix} do not show an advantage by the same 
 no explanation; an allocator effect of the kind described next is a candidate that we did not
 test.
 
-(A5) An allocator effect appears at 1\,MiB. In \lab{Hybrid-Matrix}, at 1\,MiB PUT with one worker X-Wing is
+(A5, open) The cipher stage differs between modes at 1\,MiB. In \lab{Hybrid-Matrix}, at 1\,MiB PUT with one worker X-Wing is
 \RevMidPutXwingDeficit\,\% and P2 \RevMidPutStudyHybridDeficit\,\% slower than X25519 although key
 establishment is \RevKeShareXwingMidPut\,\% of the request; the difference sits in the AES-GCM
 stage timer, which all modes share. A diagnostic pair of experiments (\lab{Allocator}, \AudAllocRuns{} runs,
-Table~\ref{tab:alloc}) points to the memory allocator. With default settings the AES-GCM stage
-takes between \AudAllocDefaultLo{} and \AudAllocDefaultHi\,ms depending on the mode, a factor of
-\AudAllocDefaultSpread. With glibc's dynamic mmap threshold disabled it takes
-\AudAllocFixedLo--\AudAllocFixedHi\,ms in every mode, a factor of \AudAllocFixedSpread, and the
-throughput spread between modes falls from \AudAllocDefaultThrSpread\,\% to
-\AudAllocFixedThrSpread\,\%. The stage time is thus governed by where the 1\,MiB chunk buffer is
-allocated, which depends on a mode's earlier allocations, and not by the cipher or the key
-establishment. A small residual for X-Wing remains.
-The residual for X-Wing is not explained, and the diagnostic was exploratory.
+Table~\ref{tab:alloc}) pointed to the memory allocator: with default settings the AES-GCM stage
+took between \AudAllocDefaultLo{} and \AudAllocDefaultHi\,ms depending on the mode, a factor of
+\AudAllocDefaultSpread, and with glibc's dynamic mmap threshold disabled
+\AudAllocFixedLo--\AudAllocFixedHi\,ms, a factor of \AudAllocFixedSpread. \lab{Allocator-2} repeated the pair on the second testbed under
+a registered rule: the explanation holds if fixing the threshold brings the factor below 1.2. It does not hold. The
+factor falls only from \AzZDefaultSpread{} to \AzZFixedSpread{} (\AzZDefaultLo--\AzZDefaultHi\,ms by default,
+\AzZFixedLo--\AzZFixedHi\,ms with the fixed threshold), and the setting makes the stage slower for every mode. Memory
+placement may still contribute, but the cause is not established. Because the stage is the same code in every
+mode, we attribute none of this difference to key establishment.
 
 \begin{table}[!htbp]
 \caption{1\,MiB PUT, one worker: AES-GCM stage time and throughput with the default allocator and with glibc's mmap threshold fixed at 256\,MiB (\lab{Allocator}, five runs each)}
@@ -1451,9 +1768,10 @@ throughput on the mode, repetition fixed effects, elapsed time in the experiment
 block and whether the previous run was a PUT. The adjusted P1/B2 ratio differs from the paired
 ratio by at most \RevOrderShiftMax\,\% in any cell on either architecture.
 
-The ARM replication reproduces the pattern: equivalence at 1\,MiB and above, a deficit of
+The Graviton3 replication reproduces the pattern: equivalence at 1\,MiB and above, a deficit of
 \RevHotDeficit\,\% (x86) and \ArmHotDeficit\,\% (ARM) in the client-bound cell, and noise in small PUT. Because that testbed also has another server
-instance, it tests the robustness of the ratios and not ARM against x86 in absolute terms.
+instance, it tests the robustness of the ratios and not ARM against x86 in absolute terms. The second ARM processor does not show the deficit
+(Section~\ref{sec:mechanism}).
 
 Threats to internal validity are the following. Stage timers above one worker include interpreter-lock waiting, so
 key-establishment time is reported at one worker only. During the x86 chain of the confirmatory
@@ -1465,29 +1783,25 @@ in key establishment; \lab{Control-Manifest} separates the two for the Python cl
 (Section~\ref{sec:mechanism}). Seven of the eight primary cells could not have shown an effect
 of the mode on throughput. The exploratory campaign's pause failure
 (Section~\ref{sec:method}) added noise to small PUT cells; its results for those cells come from
-\lab{Expl-SmallPUT}. The 1\,MiB one-worker slowdown of the hybrids is attributed to the allocator by an exploratory
-diagnostic and keeps an unexplained residual (Section~\ref{sec:anomalies}). The profiling
+\lab{Expl-SmallPUT}. The 1\,MiB one-worker slowdown of the hybrids has no established cause (Section~\ref{sec:anomalies}). The profiling
 attribution names a subsystem, not a function. The two inconclusive primary cells were
-under-powered; \lab{Power-PUT} repeated them on x86 only, so on ARM 64\,KiB PUT at 128 workers
-and 64\,KiB GET at 500 workers remain inconclusive. Both controls,
-\lab{Control-Manifest} and \lab{Control-Binding}, ran on the x86 client only: the ARM client
-uses the same binding and shows a similar deficit, but the attribution to the binding is not
-tested there. The line we draw between a saturated and an unsaturated Python cell rests on a
+under-powered; \lab{Power-PUT} repeated them on x86. On Graviton3, 64\,KiB PUT at 128 workers
+and 64\,KiB GET at 500 workers remain inconclusive: \lab{Power-ARM} has the repetitions but runs on another processor, and is a new
+test and not a correction of the old one. Why the two ARM processors differ was not isolated, since processor, cloud and degree of
+saturation changed together. In \lab{Native-Cores} the collector setting changes memory use as well as collection
+frequency. The line we draw between a saturated and an unsaturated Python cell rests on a
 difference of a few tenths of a core, was drawn after the data and was not pre-registered;
 anomaly A3 may be a consequence of drawing it too high.
 
 Threats to external validity are the limits of what the data supports. Most of the study uses one
-Python client with liboqs through a binding, and \lab{Control-Binding} shows how much that instrument can
-shape a result: its one client-bound deficit was produced by the binding. The native reader
-removes the interpreter but covers only the GET path of three modes at one object size, uses
-different cryptographic implementations, and reaches saturation only when confined to one core,
-which is an artificial condition; a production client saturating many cores may behave
-differently. The baseline set is narrow: no ML-KEM-1024, no RSA-3072, and no remote
-key-service wrap, which is a common deployment path. MinIO ran as a single node without erasure
-coding or replication, in a community edition that is no longer developed; a distributed
-deployment has a different write path and may have a different ceiling and knee. Both hosts sat
-in one placement group with a sub-millisecond round trip; a wide-area client would be dominated
-by the network. All runs used AWS, in two regions, with one server instance type. liboqs is
+Python client, and Sections~\ref{sec:mechanism} and~\ref{sec:libraries} show how much the instrument can
+shape a result. The native reader
+removes the interpreter but covers only the GET path at one object size. A production client in another
+language, or with another S3 library, may behave differently. The store was always MinIO, in a community edition that is
+no longer developed. The distributed store had four nodes with one drive each in one zone and was limited by server CPU on GET;
+a larger cluster, or one that spreads over zones, may have another bottleneck. Network conditions were emulated with random, independent loss,
+whereas loss on real paths comes in bursts. The two cloud providers differ in processor, network and disk at once, so a
+difference between them cannot be assigned to one of these. The remote key service is one product in one tier. liboqs is
 intended for prototyping, not production.
 
 Threats to construct validity concern what the measures mean. Throughput equivalence within $\pm$5\,\% is an engineering criterion, not a
@@ -1495,61 +1809,70 @@ statement that two modes are identical; a ratio of \RevHotRatio{} with a narrow 
 formally equivalent and still a real difference. The CPU accounting is an identity on the runs
 it describes; in the native reader it holds by construction; its one advance prediction missed
 by up to \AudPredictionErrorL{} points and lay outside both intervals. The statement that a
-throughput cost appears only at or near client saturation is contradicted by anomaly A2 if
-``saturation'' is read strictly, and the Python client's process CPU and the native reader's
+throughput cost appears only at or near client saturation holds for the native reader only if
+``saturation'' includes its runtime (anomaly A2), and it excludes the full 1\,Gbit/s link. The Python client's process CPU and the native reader's
 are not measured the same way (thread CPU at 500 workers against process CPU on one core), so
 their per-request figures should not be compared as like for like. The exploratory verdict counts are not corrected for
-multiplicity. Runs last 20\,s; slower effects such as compaction or long-term memory growth are
-not observed.
+multiplicity. Most runs last 20\,s. The ten-minute runs show no drift, but effects over hours, such as compaction, are
+not observed, and they say nothing about client memory, because the harness keeps every request record in memory until a
+run ends. The generators are closed-loop except where stated; a closed loop hides queueing that a real arrival process would show.
 
-The following have not been run, and the paper's claims are limited accordingly.
-(1)~\emph{A full native client:} PUT, the remaining modes and several object sizes, saturating
-many cores, with a second ML-KEM implementation so that library and language can be separated.
-(2)~\emph{A manifest control in the native reader}, to split its ML-KEM cost into key recovery
-and manifest handling by measurement and not by a separate timing.
-(3)~\emph{An HPKE-conformant envelope}, to confirm that the per-object costs transfer.
-(4)~\emph{Wider baselines:} ML-KEM-1024, RSA-3072 and a remote key-service wrap.
-(5)~\emph{A distributed or second S3 implementation}, and runs of 10 to 30 minutes, for the
-store-side results.
-(6)~\emph{The two controls on the ARM client.}
-(7)~\emph{Multi-recipient objects}, which would need a key-committing construction.
+The following is not covered, and the paper's claims are limited accordingly.
+(1)~\emph{Writes in the native client:} its PUT path and other object sizes.
+(2)~\emph{Security beyond design and tests:} a formal model or proof of the storage protocol, and any analysis of side
+channels in the libraries or in the client.
+(3)~\emph{Properties the envelope does not have:} sender authentication, protection against rollback to an older valid
+version, and key commitment, which multi-recipient objects would need (Section~\ref{sec:design}). Each would add work that
+the measurements do not include.
+(4)~\emph{Other stores and scales:} a second S3 implementation, clusters of more than four nodes, and real wide-area paths.
+(5)~\emph{The difference between the two ARM processors}, and a native client without a managed runtime.
 
 \section{Discussion and Conclusion}\label{sec:discussion}\label{sec:conclusion}
+Fig.~\ref{fig:summary} collects the measurements of the question asked at the start: 64\,KiB reads, the workload in
+which key establishment weighs most, across clients, libraries and deployments.
+
+\begin{figure*}[!htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{fig-summary.pdf}
+\caption{Throughput with ML-KEM-768 relative to X25519 for 64\,KiB GET in each setting, with 90\,\% intervals; 500 workers per Python client, 128 for the native reader. Left of the shaded $\pm$5\,\% region ML-KEM is more than 5\,\% slower. Settings ran in separate experiments; each ratio is formed within its own.}
+\label{fig:summary}
+\end{figure*}
+
 A practitioner learns more from these measurements than the back-of-envelope estimate gives. That tens of microseconds of KEM are
 small against milliseconds of storage is true but incomplete. Three things could not have been
 read off that estimate. First, the regime in which a cost appeared is narrow and identifiable:
-a client at or near CPU saturation, with the size of the cost given by client CPU per request.
-Second, the first cause we suspected was wrong. The 1{,}088-byte ciphertext and its handling
+a client at or near CPU saturation, with the size of the cost given by client CPU per request, or a full link, with the size
+given by bytes. Second, the first cause we suspected was wrong. The 1{,}088-byte ciphertext and its handling
 explain \AudPadShare\,\% of the x86 Python client's deficit; the rest came from a binding that
-crosses into native code four times per decapsulation. Third, the size of the effect depends on
+crosses into native code four times per decapsulation and runs Python code around it. Third, the size of the effect depends on
 the library: the ML-KEM operation was cheaper than an X25519 exchange with liboqs called
 directly and dearer in Go's standard library, and the throughput cost under saturation ranged
-accordingly from equivalence within $\pm$2\,\% to \AudNOneMlkemDeficit\,\%. In no saturated cell
-was ML-KEM faster than X25519.
+accordingly from equivalence within $\pm$2\,\% to \AudNOneMlkemDeficit\,\%. Among the cells at or near
+saturation, ML-KEM was faster than X25519 only on the Ampere Altra with a single call.
 
 For migration planning, the CPU accounting of Section~\ref{sec:cpumethod} gives a short
 procedure. Measure client CPU per request for the current and the candidate mode on the real
-workload and client. If clients are well below CPU saturation, our data gives no reason to
-expect a change in throughput, with the reservation of anomaly A2. If they are saturated, expect
-throughput to change by about the inverse ratio of the two CPU figures:
-\RevHotDeficit--\ArmHotDeficit\,\% in our Python client, \AudNOneMlkemDeficit\,\% in our native
-reader on one core, and equivalence within $\pm$2\,\% with a one-call binding on x86. A
-measurement on one client stack does not transfer to another.
+workload and client. If clients are well below CPU saturation and the network is not full, our data gives no reason to
+expect a change in throughput; a client with a managed runtime can reach its limit before its cores are
+busy. If they are saturated, expect
+throughput to change by about the inverse ratio of the two CPU figures. A
+measurement on one client stack does not transfer to another: between two ARM processors the same code
+went from a \ArmHotDeficit\,\% loss to equivalence.
 
-For library authors the lesson concerns bindings. A binding that allocates an object and makes several foreign calls
-per operation can cost more under thread contention than the cryptography it wraps. In our x86
-client, holding a handle per process and making one call per operation removed
-\AudBindReleasedRemoved\,\% of the deficit (90\,\% CI
-\AudBindReleasedRemovedLo--\AudBindReleasedRemovedHi\,\%); whether that call released the
+For library authors the lesson concerns bindings. A binding that allocates an object, makes several foreign calls and runs
+interpreter code per operation can cost more under thread contention than the cryptography it wraps. In the factorial
+experiment the calls were the largest part. Holding a handle per process and making one call per operation removed
+\AudBindReleasedRemoved\,\% of the deficit on the first x86 testbed (90\,\% CI
+\AudBindReleasedRemovedLo--\AudBindReleasedRemovedHi\,\%) and left equivalence within $\pm$2\,\% on the second; whether that call released the
 interpreter lock made no measurable difference.
 
 The cost that does not depend on the implementation is ML-KEM's
 1{,}088-byte ciphertext: \RevMetaIntrinsic{} bytes more per object than an X25519 key, or
 \RevMetaExtraMLKEM{} more in a JSON/base64 manifest, which puts such a manifest at or above the
 2\,KB that Amazon S3 allows for user-defined metadata (Section~\ref{sec:metadata}). For hybrids
-there is in addition a client-CPU increment under saturation. RSA-4096 is the poor choice: its
-private-key operation makes small-object reads CPU-bound at \RevRsaGetLo--\RevRsaGetHi{} of
-ML-KEM's throughput in the Python client.
+there is in addition a client-CPU increment under saturation. RSA is the poor choice: its
+private-key operation makes small-object reads CPU-bound, at \RevRsaGetLo--\RevRsaGetHi{} of
+ML-KEM's throughput with RSA-4096 and \AzURsaEcdh{} of X25519's with RSA-3072 in the Python client.
 
 On the capacity of the store, the open-loop measurements are reported in the supplementary
 material because they describe the store and not post-quantum cryptography. Their result is that
@@ -1559,57 +1882,34 @@ behaviour~\cite{schroeder2006}; the exploratory campaign found that knee in the 
 the symmetric-only mode and for ML-KEM.
 
 In conclusion, we evaluated per-object post-quantum key establishment on an S3-compatible store with a Python
-client on x86 and ARM and with a native Go reader, against a single-node MinIO server on AWS. In
-these configurations ML-KEM lowered throughput against X25519 only where the client was at or
-near CPU saturation, with one unexplained exception in the native reader
-(Section~\ref{sec:anomalies}). In the one saturated cell of the pre-registered family the
-Python client was \RevHotDeficit\,\% (x86) and \ArmHotDeficit\,\% (ARM) slower; two
-pre-registered controls on x86 attribute that deficit to the library binding and
-\AudPadShare\,\% of it to the larger manifest, and with one foreign call per operation ML-KEM was
-equivalent to X25519 within $\pm$2\,\%. A native reader saturated on one core was
-\AudNOneMlkemDeficit\,\% slower with ML-KEM and \AudNOneXwingDeficit\,\% with X-Wing; a slower
-key recovery in its library accounts for about half of the extra CPU for ML-KEM and about three
-quarters for X-Wing. In the saturated cells the throughput loss matched the extra client CPU per
-request, which makes CPU per request the quantity to measure before a migration. The size of
-the cost depends on the client implementation. The cost that every implementation pays is
-storage: \RevMetaIntrinsic{} bytes more per object than X25519.
+client on three processors and a native Go reader, against single-node and four-node MinIO stores on two cloud
+providers. ML-KEM lowered throughput against X25519 where the client was the limit. With the standard binding the saturated Python client was
+\RevHotDeficit\,\% (x86, AWS), \AzQBindingLoss\,\% (x86, Azure) and \ArmHotDeficit\,\% (Graviton3) slower, and
+\AzSGetLoss\,\% slower, equivalent within $\pm$2\,\%, on an Ampere Altra. A factorial experiment attributes the x86 loss to foreign calls
+(\AzQMainCallsLoss\,\%), the binding's Python code (\AzQPythonLoss\,\%) and object allocation (\AzQMainAllocLoss\,\%), and prices a further
+kilobyte of manifest at \AzQMainManifestLoss\,\%. With one call, ML-KEM from liboqs and from OpenSSL was
+equivalent to X25519 within $\pm$2\,\%. A native reader saturated on one core was \AudNOneMlkemDeficit{} and
+\AzVStdLoss\,\% slower with Go's standard library on the two testbeds, and \AzVCirclLoss\,\% slower with CIRCL; standard HPKE
+showed the same cost as our envelope. On a four-node store, whose servers were the limit on reads, the modes were
+equivalent within $\pm$5\,\%, and with a 50\,ms round trip they did not differ measurably. On a full 1\,Gbit/s link ML-KEM cost \AzWGbitGetLoss\,\%, its share of the bytes. The cost that every
+implementation pays is storage: \RevMetaIntrinsic{} bytes more per object than X25519.
 
-These results describe two clients, one single-node store and one cloud provider, and the
-native reader covers the GET path only. They should not be extended to distributed object
-stores, other S3 implementations, other libraries or wide-area deployments without new
-measurements (Section~\ref{sec:pending}).
-
-\section*{CRediT authorship contribution statement}
-\textbf{Revanth Reddy Lingala:} \authorsgap{roles}.
-\textbf{K. Gangadhara Rao:} \authorsgap{roles}.
-\textbf{Padigela Srujan:} \authorsgap{roles}.
-\textbf{Saarthak Manocha:} \authorsgap{roles}.
-\textbf{Vainavi Venkat:} \authorsgap{roles}.
-
-\section*{Declaration of competing interest}
-\authorsgap{confirm or replace: The authors declare that they have no known competing financial
-interests or personal relationships that could have appeared to influence the work reported in
-this paper.}
-
-\section*{Funding}
-\authorsgap{source of the cloud (AWS) costs, or: This research did not receive any specific grant
-from funding agencies in the public, commercial, or not-for-profit sectors.}
-
-\section*{Declaration of generative AI and AI-assisted technologies in the writing process}
-\authorsgap{During the preparation of this work the authors used [tool] in order to [purpose].
-After using this tool, the authors reviewed and edited the content as needed and take full
-responsibility for the content of the published article.}
+CPU per request is therefore the quantity to measure before a migration, with the library and the binding that will
+be deployed. The results describe two clients and one S3 implementation; they should not be extended to
+other stores, larger clusters or native writers without new measurements (Section~\ref{sec:pending}).
 
 \section*{Data availability}
 Code, configurations, the pre-registration, per-run summaries, the raw-data validator, the
 native reader (\texttt{native/}) and the analysis scripts that generate every figure, table and
 number in this paper (\texttt{analysis/summarize.py}, \texttt{final\_analysis.py},
-\texttt{make\_paper\_assets.py}, \texttt{revision\_assets.py}, \texttt{audit\_assets.py}) are in
+\texttt{make\_paper\_assets.py}, \texttt{revision\_assets.py}, \texttt{audit\_assets.py},
+\texttt{journal\_assets.py}, \texttt{azure\_analysis.py}, \texttt{azure\_assets.py}) are in
 the project repository, organized following ACM artifact guidelines~\cite{acmbadges}; the
 configuration files record the random seed of every experiment, and the repository holds an
 export of the hosting service's push log. The repository is public at
-\url{https://github.com/revanthreddy0906/pqc-object-store}; it has no persistent identifier. The raw
-request records (about 11\,GB compressed) are not in the repository because of their size and are
+[link withheld for double-anonymised review; it is given on the title page]; it has no
+persistent identifier. The raw
+request records (about 11\,GB compressed for the first two campaigns and 8\,GB for the third) are not in the repository because of their size and are
 available from the corresponding author on request.
 
 \bibliographystyle{elsarticle-num}

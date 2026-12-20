@@ -152,7 +152,7 @@ def on_page(canv, doc):
         canv.setFont("Body", 7.8)
         canv.setFillColor(MUTED)
         canv.drawString(20 * mm, h - 12 * mm, "Team 12 · PQC Cloud Object Store Benchmark")
-        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.18 · 19 Dec 2026")
+        canv.drawRightString(w - 20 * mm, h - 12 * mm, "SOURCE OF TRUTH · v1.19 · 21 Dec 2026")
         canv.setStrokeColor(RULE)
         canv.setLineWidth(0.4)
         canv.line(20 * mm, h - 13.5 * mm, w - 20 * mm, h - 13.5 * mm)
@@ -232,7 +232,7 @@ story.append(Paragraph("ML-KEM-768 + HKDF-SHA256 + AES-256-GCM envelope encrypti
 story.append(Spacer(1, 16 * mm))
 T([["Field", "Value"],
    ["Project", "Team 12 research paper assignment (4 students)"],
-   ["Document", "Project Source of Truth (SoT), version 1.18 (change log in §1.4)"],
+   ["Document", "Project Source of Truth (SoT), version 1.19 (change log in §1.4)"],
    ["Date", "24 September 2026"],
    ["Supersedes", "Implementation Specification v1.0 (pqc-cloud-implementation.pdf) where they conflict; "
                   "corrects the draft paper (pqc-cloud-object-store-benchmark.pdf)"],
@@ -726,6 +726,14 @@ T([["Version", "Date", "Change", "Status"],
                            "no hypothesis test. Throughput under concurrency is not "
                            "measured, because the service limits request rates. It is not "
                            "run while another batch is running.",
+    "Pending team review (§1.3)"],
+   ["1.19", "21 Dec 2026", "Batches Q to Z and KMS are complete and analysed; NO RULE "
+    "CHANGED. Verdicts in results/azure/decisions.json: the x86 factorial reproduces the deficit, "
+    "the ARM factorial is NOT REPLICATED, both A2 explanations are supported, the allocator "
+    "explanation of A5 DOES NOT HOLD. Deviations: R, S and Y ran from local commits that differ "
+    "from the pushed one only in deployment scripts, .gitignore and the trial configuration; "
+    "sar logging on the batch Y nodes, the K5/H1 and K10/H1 comparisons and the byte accounting "
+    "of the 1 Gbit/s link were added and are descriptive.",
     "Pending team review (§1.3)"]],
   [16, 22, 104, 28])
 
@@ -1489,7 +1497,7 @@ for i, r in enumerate(refs, 1):
 
 out = "source-of-truth.pdf"
 doc = Doc(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm,
-          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.18",
+          bottomMargin=18 * mm, title="PQC Object Store — Source of Truth v1.19",
           author="Team 12", subject="Benchmarking PQC in cloud object stores")
 frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="f")
 doc.addPageTemplates([PageTemplate(id="p", frames=[frame], onPage=on_page)])

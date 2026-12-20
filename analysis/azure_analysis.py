@@ -13,13 +13,18 @@ Rules: 'deficit' if the 90 % interval of a throughput ratio lies below 0.98, 'ad
 from __future__ import annotations
 
 import argparse
+import io
 import itertools
 import json
 import math
+import re
 import statistics
 import sys
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
+
+import zstandard
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import final_analysis as fa
@@ -38,6 +43,7 @@ TAILS = ("p95_ms", "p99_ms", "p999_ms")
 def decide(logs: list[float]) -> dict:
     five, two = stats.paired_tost(logs), stats.paired_tost(logs, 0.98, 1.02)
     lo, hi = five.ci90
+    # The rule is defined for throughput ratios only; for CPU and latency read the interval.
     verdict = "deficit" if hi < 0.98 else "advantage" if lo > 1.02 else "neither"
     return {"n": five.n, "ratio": five.ratio, "ci90": [lo, hi], "ci95": list(five.ci95),
             "rule": verdict, "p5": five.p, "p2": two.p, "eq5": five.p < 0.05, "eq2": two.p < 0.05,
@@ -154,6 +160,18 @@ def native(path: Path) -> dict:
         out["T"][f"{cores}:{gogc}"] = {
             "P1/B2": compare(modes["P1"], modes["B2"]), "P3/B2": compare(modes["P3"], modes["B2"]),
             "modes": {m: describe(x) for m, x in modes.items()}}
+    # Registered explanations of A2. (a) runtime: a deficit goes with more scheduler waiting than
+    # in cells without one. (b) garbage collection: at 16 cores the deficit becomes equivalent at
+    # +-2 % with GOGC=800.
+    def wait(cell):
+        return statistics.fmean(m["sched_wait_us_per_req"] for m in cell["modes"].values())
+    with_deficit = [wait(c) for c in out["T"].values() if c["P1/B2"]["rule"] == "deficit"]
+    without = [wait(c) for c in out["T"].values() if c["P1/B2"]["rule"] != "deficit"]
+    lazy = out["T"]["16:800"]["P1/B2"]
+    out["A2"] = {"a_supported": bool(without) and min(with_deficit) > max(without),
+                 "b_supported": out["T"]["16:100"]["P1/B2"]["rule"] == "deficit" and lazy["eq2"],
+                 "wait_deficit_min": min(with_deficit), "wait_none_max": max(without),
+                 "cells_without_deficit": len(without)}
     for a, b in (("std:P1", "std:B2"), ("std:P3", "std:B2"), ("circl:P1", "circl:B2"),
                  ("std:HP1", "std:HB2"), ("std:HP3", "std:HB2"), ("std:HB2", "std:B2"),
                  ("std:HP1", "std:P1"), ("std:HP3", "std:P3"), ("circl:P1", "std:P1"),
@@ -187,6 +205,64 @@ def several_clients(paths: list[Path]) -> dict:
         out[name]["hosts"] = [h.describe(cell) for h in hosts]
     with_holm(family, "p5")
     return out
+
+
+def wire_bytes(folder: Path) -> dict:
+    """Mean payload bytes received per 64 KiB GET, by mode (ciphertext and manifest)."""
+    total, count = defaultdict(int), defaultdict(int)
+    path = next(folder.glob("*/requests.jsonl.zst"))
+    with path.open("rb") as raw:
+        for i, line in enumerate(io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(raw))):
+            r = json.loads(line)
+            if r["operation"] == "get" and r["phase"] != "warmup" and r["success"]:
+                total[r["mode"]] += r["bytes_received"]
+                count[r["mode"]] += 1
+            if i > 400_000:
+                break
+    return {mode: total[mode] / count[mode] for mode in total}
+
+
+def testbed() -> dict:
+    """Network and disk baselines measured before the batches."""
+    read = lambda p: json.loads(Path(p).read_text())
+    out = {}
+    for tag, folder in (("x86", "azure-x86"), ("arm", "azure-arm"), ("dist", "azure-dist")):
+        base = Path("experiments") / folder
+        links = [read(p)["end"]["sum_received"]["bits_per_second"] / 1e9
+                 for p in base.glob("client0/baselines/iperf3-2*.json")]
+        disks = [read(p)["jobs"][0] for p in base.glob("server*/baselines/fio-*.json")]
+        out[tag] = {"gbit_s": statistics.fmean(links),
+                    "read_mib_s": statistics.fmean(x["read"]["bw"] for x in disks) / 1024,
+                    "write_mib_s": statistics.fmean(x["write"]["bw"] for x in disks) / 1024}
+    out["http_rtt_ms"] = {w: read(f"experiments/azure-x86/client0/baselines/http-rtt-{w}.json")
+                          ["http_rtt_ms"]["p50"] for w in ("w0", "w1", "w2", "w3", "w4", "w5")}
+    return out
+
+
+def server_load(folder: Path, summaries: Path) -> dict:
+    """Batch Y: CPU and disk of all four nodes (sar, 5 s samples) inside the measured windows."""
+    windows = defaultdict(list)
+    for r in fa.load_runs(summaries):
+        windows[f"{r['operation']}:{r['concurrency']}"].append((r["t0_ns"] / 1e9, r["t1_ns"] / 1e9))
+    cpu, disk, sent = (defaultdict(list) for _ in range(3))
+    for path in sorted(folder.glob("server*/node-stats/sar-*.txt")):
+        lines = path.read_text().splitlines()
+        day = re.search(r"\d{4}-\d\d-\d\d", lines[0]).group()
+        for line in lines:
+            f = line.split()
+            if len(f) < 8 or f[1] not in ("all", "nvme1n1", "eth0"):
+                continue
+            end = datetime.fromisoformat(f"{day}T{f[0]}+00:00").timestamp()
+            for cell, spans in windows.items():
+                if any(a <= end - 5 and end <= b for a, b in spans):
+                    if f[1] == "all":
+                        cpu[cell].append(100 - float(f[7]))
+                    elif f[1] == "nvme1n1":
+                        disk[cell].append(float(f[9]))
+                    else:
+                        sent[cell].append(float(f[5]) * 1024 * 8 / 1e9)
+    return {c: {"cpu_pct": statistics.fmean(cpu[c]), "disk_util_pct": statistics.fmean(disk[c]),
+                "sent_gbit_s": statistics.fmean(sent[c]), "samples": len(cpu[c])} for c in windows}
 
 
 def quantile(values: list[float], q: float) -> float:
@@ -236,7 +312,9 @@ def main() -> None:
         u[f"{op}:{w}"] = {f"{a}/{b}": x86.compare(cell, a, b) for a, b in
                           (("H1", "B2"), ("H1", "S2"), ("O1", "B2"), ("O1", "S2"), ("P1", "B2"),
                            ("S2", "B2"), ("K5", "P1"), ("K10", "P1"), ("K5", "B2"), ("K10", "B2"),
-                           ("R3", "B2"), ("R3", "P1"), ("O1", "P1"), ("H1", "P1"))}
+                           ("R3", "B2"), ("R3", "P1"), ("O1", "P1"), ("H1", "P1"),
+                           # K5 and K10 make one foreign call, like H1: the fair comparison
+                           ("K5", "H1"), ("K10", "H1"))}
         u[f"{op}:{w}"]["cells"] = x86.describe(cell)
     out["U"] = u
 
@@ -256,14 +334,23 @@ def main() -> None:
     x2 = ("final-x2", "get", 500)
     out["X2"] = {**x86.compare(x2, "P1", "B2"), "cells": x86.describe(x2)}
     out["Y"] = several_clients([RESULTS / f"azure-dist/client{i}/runs.csv" for i in (0, 1)])
+    out["testbed"] = testbed()
+    out["wire_bytes"] = wire_bytes(Path("experiments/azure-x86/client0/final-w5"))
+    out["Yload"] = server_load(Path("experiments/azure-dist"), RESULTS / "azure-dist/client0/runs.csv")
     out["Z"], out["ZT"] = spread(x86, "final-z"), spread(x86, "final-zt")
     # ZT fixes the allocator's mmap threshold; Z keeps the default.
     out["Z"]["allocator_explanation_holds"] = (
         out["ZT"]["largest_to_smallest"] < 1.2 < out["Z"]["largest_to_smallest"])
     native_out = native(NATIVE)
-    out["T"], out["V"] = native_out["T"], native_out["V"]
+    out["T"], out["V"], out["A2"] = native_out["T"], native_out["V"], native_out["A2"]
     out["KMS"] = kms(KMS)
-    out["totals"] = {"runs": len(x86.rows) + len(arm.rows) + 90, "invalid": sum(
+    hosts = [Runs(RESULTS / f"azure-dist/client{i}/runs.csv") for i in (0, 1)]
+    every = x86.rows + arm.rows + hosts[0].rows + hosts[1].rows
+    native_rows = [json.loads(x) for f in ("t.jsonl", "v.jsonl")
+                   for x in (NATIVE / f).read_text().splitlines()]
+    out["totals"] = {"requests": sum(r["requests"] for r in every + native_rows),
+                     "failures": sum(r["failures"] for r in every + native_rows),
+                     "native_runs": len(native_rows), "runs": len(x86.rows) + len(arm.rows) + 90, "invalid": sum(
         not r["valid"] for r in x86.rows + arm.rows), "stalls": sum(r["stall"] for r in x86.rows + arm.rows)}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "decisions.json").write_text(json.dumps(out, indent=1, default=float))

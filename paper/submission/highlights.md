@@ -1,7 +1,7 @@
 # Highlights
 
-- ML-KEM lowered object-store throughput only at or near client CPU saturation.
-- Python client: 4.0 to 4.9 % slower than X25519 when saturated.
-- Controls on x86 traced that deficit mainly to the library binding.
-- A native Go reader on one core was 9.5 % slower, so cost depends on implementation.
-- ML-KEM adds 1,056 bytes of ciphertext per object over X25519.
+- Small reads were 4.0 to 4.9 % slower with ML-KEM on three saturated Python clients.
+- A factorial test traced the x86 loss mainly to the calls and code of the binding.
+- Called once, ML-KEM from two libraries matched X25519 within 2 %.
+- A native client lost 9.4 % with one ML-KEM library and 1.8 % with another.
+- On a four-node store ML-KEM and X25519 were equivalent within 5 %.

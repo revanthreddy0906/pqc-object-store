@@ -57,6 +57,11 @@ paper-assets:  ## regenerate every paper figure, table and number from the per-r
 	$(PY) analysis/make_paper_assets.py --out paper/generated
 	$(PY) analysis/revision_assets.py --out paper/generated
 	$(PY) analysis/audit_assets.py --out paper/generated
+	$(MAKE) journal-assets
+
+journal-assets:  ## the assets of the journal revision only (needs no raw data)
+	$(PY) analysis/journal_assets.py --out paper/generated
+	$(PY) analysis/azure_assets.py --out paper/generated
 
 paper:  ## build paper/main.pdf with tectonic (IEEEtran is fetched on first use)
 	cd paper && tectonic -X compile main.tex
