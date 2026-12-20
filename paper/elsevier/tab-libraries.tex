@@ -2,6 +2,7 @@
 \begin{tabular}{lllrrccc}
 \toprule
  & & & \multicolumn{2}{c}{Key establishment, 1 worker} & \multicolumn{3}{c}{64\,KiB GET, 500 workers} \\
+\cmidrule(lr){4-5} \cmidrule(lr){6-8}
 Mode & Algorithm & Library & PUT (ms) & GET (ms) & Throughput / X25519 & CPU / X25519 & Equivalent at \\
 \midrule
 B2 & X25519 & OpenSSL & 0.083 & 0.046 & 1 & 1 & -- \\

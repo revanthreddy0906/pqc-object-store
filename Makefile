@@ -18,6 +18,7 @@ venv:  ## create .venv and install the package with dev extras
 
 liboqs:  ## build the pinned liboqs into .local/liboqs
 	bash scripts/install_liboqs.sh
+	bash scripts/build_shim.sh
 
 env:  ## create .env with a random local MinIO password (never committed)
 	@test -f .env || { sed "s/^MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$$(openssl rand -hex 24)/" \
@@ -62,6 +63,7 @@ paper-assets:  ## regenerate every paper figure, table and number from the per-r
 journal-assets:  ## the assets of the journal revision only (needs no raw data)
 	$(PY) analysis/journal_assets.py --out paper/generated
 	$(PY) analysis/azure_assets.py --out paper/generated
+	$(PY) analysis/table_style.py paper/generated
 
 paper:  ## build paper/main.pdf with tectonic (IEEEtran is fetched on first use)
 	cd paper && tectonic -X compile main.tex

@@ -50,7 +50,7 @@ ABSTRACT
 \end{highlights}
 
 \begin{keyword}
-ML-KEM \sep hybrid KEM \sep envelope encryption \sep client-side encryption \sep
+ML-KEM \sep envelope encryption \sep client-side encryption \sep
 cloud storage security \sep equivalence testing \sep performance evaluation
 \end{keyword}
 
@@ -65,7 +65,18 @@ text = src
 text = sub(text, r"\documentclass[conference]{IEEEtran}", r"\documentclass[review,12pt]{elsarticle}")
 text = sub(text, r"\usepackage[hidelinks]{hyperref}",
            "\\usepackage[hidelinks]{hyperref}\n\\journal{Computers and Electrical Engineering}\n"
-           "\\emergencystretch=3em")
+           "\\emergencystretch=3em\n"
+           # review mode is set with wide line spacing; tables, figures and boxes are not
+           "\\usepackage[margin=1in]{geometry}\n\\usepackage{etoolbox,needspace}\n"
+           "\\makeatletter\n"
+           "\\newcommand{\\floatspacing}{\\linespread{1}\\selectfont}\n"
+           "\\newcommand{\\tablecaptiongap}{\\floatspacing\\setlength{\\belowcaptionskip}{5pt}}\n"
+           "\\AtBeginEnvironment{table}{\\tablecaptiongap}\n"
+           "\\AtBeginEnvironment{table*}{\\tablecaptiongap}\n"
+           "\\AtBeginEnvironment{figure}{\\floatspacing}\n"
+           "\\AtBeginEnvironment{figure*}{\\floatspacing}\n"
+           "\\AtBeginEnvironment{algorithm}{\\floatspacing}\n"
+           "\\makeatother")
 text = sub(text, "\\url{https://github.com/revanthreddy0906/pqc-object-store}; it has no persistent "
            "identifier.", "[link withheld for double-anonymised review; it is given on the title "
            "page]; it has no\npersistent identifier.")
@@ -83,11 +94,25 @@ text = between(text, r"\section*{Data and Code Availability}", r"\bibliographyst
 # keep column-width figures at a readable size, and let long URLs break.
 text = sub(text, r"\usepackage{url}", r"\usepackage{xurl}" + "\n\\usepackage{adjustbox}")
 text = text.replace(r"\resizebox{\columnwidth}{!}{", r"\adjustbox{max width=\textwidth}{")
+text = text.replace(r"\resizebox{\textwidth}{!}{\input", r"\adjustbox{max width=\textwidth}{\input")
 text = re.sub(r"(?m)^\\input\{(tab-[^}]+)\}$", r"\\adjustbox{max width=\\textwidth}{\\input{\1}}", text)
 text = re.sub(r"(\\begin\{tabular\}.*?\\end\{tabular\})",
               r"\\adjustbox{max width=\\textwidth}{\1}", text, flags=re.S)
 text = re.sub(r"\\begin\{(table|figure|algorithm)(\*?)\}\[t\]", r"\\begin{\1\2}[!htbp]", text)
 text = text.replace(r"\includegraphics[width=\columnwidth]", r"\includegraphics[width=0.75\textwidth]")
+text = sub(text, r"\includegraphics[width=0.78\textwidth]", r"\includegraphics[width=\textwidth]")
+text = sub(text, r"{\small\textbf{Finding", r"{\linespread{1.15}\small\textbf{Finding")
+# the diagrams were drawn for IEEEtran, where \\footnotesize is 8 pt; it is 10 pt here
+head, *pictures = text.split(r"\begin{tikzpicture}")
+text = head + "".join(
+    r"\begin{tikzpicture}" + pic.split(r"\end{tikzpicture}")[0]
+    .replace(r"\footnotesize", r"\fontsize{7.4}{8.8}\selectfont").replace(r"\scriptsize", r"\fontsize{7}{8}\selectfont")
+    + r"\end{tikzpicture}" + pic.split(r"\end{tikzpicture}")[1] for pic in pictures)
+# paragraph columns drawn for a narrow IEEE column get the room of the single column
+text = text.replace(r"\setlength{\tabcolsep}{2.5pt}", r"\setlength{\tabcolsep}{5pt}")
+WIDTHS = {"p{2.75cm}": "p{5.6cm}", "p{5.1cm}": "p{8.6cm}", "p{3.0cm}": "p{7.0cm}", "p{4.6cm}": "p{5.4cm}"}
+for old, new in WIDTHS.items():
+    text = sub(text, old, new)
 
 assert "IEEE" not in re.sub(r"IEEE Xplore", "", text), "IEEE command left over"
 for name in ("Revanth", "Lingala", "Chaitanya", "Gangadhara", "Srujan", "Saarthak", "Vainavi",
@@ -105,6 +130,9 @@ for f in OUT.iterdir():
 used = set(re.findall(r"\\(?:input|includegraphics(?:\[[^]]*\])?)\{([^}]+)\}", text))
 for name in sorted(used):
     shutil.copy(PAPER / "generated" / name, OUT / name)
+for name, old, new in (("tab-components.tex", "p{4.3cm}", "p{8.5cm}"), ("tab-sources.tex", "p{4.2cm}", "p{8.5cm}"),
+                       ("tab-h1.tex", "p{1.4cm}", "p{4.2cm}"), ("tab-h1.tex", "p{1.9cm}", "p{3.4cm}")):
+    (OUT / name).write_text(sub((OUT / name).read_text(), old, new))
 shutil.copy(PAPER / "references.bib", OUT / "references.bib")
 if BST.parent != OUT:
     shutil.copy(BST, OUT / "elsarticle-num.bst")

@@ -148,8 +148,7 @@ def fig_throughput(table: dict, out: Path) -> None:
         ax.set_xscale("log")
         ax.set_xticks([1, 8, 32, 128, 500])
         ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
-        ax.set_title(f"{op.upper()} {size_label(size).replace(chr(92) + ',', ' ')} "
-                     f"(batch {batch})", fontsize=7.5)
+        ax.set_title(f"{op.upper()}, {size_label(size).replace(chr(92) + ',', ' ')}", fontsize=7.5)
         ax.set_ylim(bottom=0)
         if size == 65536:
             ax.set_ylabel("MiB/s")
@@ -174,7 +173,7 @@ def fig_size(table: dict, out: Path) -> None:
                     color=COLOR[mode], marker=MARKER[mode], label=LABEL[mode])
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_title(f"{op.upper()}, 1 worker (batch B)", fontsize=7.5)
+        ax.set_title(op.upper(), fontsize=7.5)
         ax.set_xlabel("object size (MiB)")
     axes[0].set_ylabel("median latency (ms)")
     handles, labels = axes[0].get_legend_handles_labels()

@@ -284,9 +284,9 @@ def mechanism(tx: dict, ta: dict, families: dict, out: Path, results: Path, m: M
             m.add(f"{tag}StageKdfDelta", num(records[-4]["delta_us"], 1))
     fa.write_csv(results / "stage_deltas.csv", records)
     tex_table(out / "tab-stages.tex",
-              ["Client, op.", "Key est.", "Key deriv.", "AES-GCM", "Manifest", "CPU per request"],
+              ["Client, op.", "Key est.", "Key deriv.", "AES-GCM", "Manifest", "(\\textmu s, 95\\,\\% CI)"],
               rows, "lrrrrr",
-              " & \\multicolumn{4}{c}{Stage time, P1 $-$ B2 (\\textmu s)} & (\\textmu s, 95\\,\\% CI)")
+              " & \\multicolumn{4}{c}{Stage time, P1 $-$ B2 (\\textmu s)} & CPU per request")
 
     # (2) Saturation model: with the client CPU exhausted, throughput ratio = inverse CPU ratio.
     rows, records = [], []
