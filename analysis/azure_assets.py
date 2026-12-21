@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import statistics
 import sys
 from pathlib import Path
@@ -205,7 +204,7 @@ def macro_numbers(d: dict, m: Macros) -> None:
     # All pre-registered experiments: confirmatory campaign, follow-ups (Python and native), Azure.
     earlier = earlier_macros()
     registered = sum(float(earlier[k]) for k in ("RevAllRequests", "AudRequests", "AudNRequests"))
-    m.add("AzTotalRequests", num(math.floor(registered + t["requests"] / 1e6)))
+    m.add("AzTotalRequests", num(round(registered + t["requests"] / 1e6)))
     m.add("AzFailures", num(t["failures"]))
     m.add("AzStalls", num(t["stalls"]))
 
