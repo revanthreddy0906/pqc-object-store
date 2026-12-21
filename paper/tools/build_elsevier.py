@@ -92,6 +92,8 @@ text = between(text, r"\section*{Data and Code Availability}", r"\bibliographyst
 
 # Single-column review layout: shrink wide tables to the text width (never enlarge narrow ones),
 # keep column-width figures at a readable size, and let long URLs break.
+# elsarticle sets text in Computer Modern, so its math stays in Computer Modern too.
+text = sub(text, r"\usepackage{newtxmath}", r"\usepackage{amssymb}")
 text = sub(text, r"\usepackage{url}", r"\usepackage{xurl}" + "\n\\usepackage{adjustbox}")
 text = text.replace(r"\resizebox{\columnwidth}{!}{", r"\adjustbox{max width=\textwidth}{")
 text = text.replace(r"\resizebox{\textwidth}{!}{\input", r"\adjustbox{max width=\textwidth}{\input")
