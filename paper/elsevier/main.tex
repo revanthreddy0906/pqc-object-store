@@ -1266,10 +1266,10 @@ is \emph{cheaper} than X25519's exchange (Table~\ref{tab:ke}).
 
 Table~\ref{tab:model} applies the identity of
 Section~\ref{sec:cpumethod} to 64\,KiB GET. At 500 workers, where the post-quantum modes and
-X25519 use the same number of cores to within 0.2, the inverse CPU ratio matches the observed
+the post-quantum modes use at most 0.2 cores more than X25519, the inverse CPU ratio matches the observed
 throughput ratio of ML-KEM and of both hybrids to within \RevModelErrHot{} percentage points on
 both architectures, and that of RSA-4096, which needs more than twice the CPU, to within
-\RevModelErrHotRsa. At 128 workers the costlier mode uses more cores, throughput holds, and the
+\RevModelErrHotRsa. At 128 workers the costlier mode uses 0.2--0.4 cores more, throughput holds, and the
 identity, which assumes equal cores, overstates the loss by
 \RevModelErrMidLo--\RevModelErrMidHi{} points for the post-quantum modes and \RevModelErrMidRsa{}
 for RSA-4096. In the saturated cell the deficit of Section~\ref{sec:primary} is therefore a
@@ -1484,7 +1484,7 @@ transfer to the standard construction in this client, where it was tested.
 \end{table}
 
 One core is an artificial limit, so \lab{Native-Cores} gives the reader 1 to 16 cores
-(Fig.~\ref{fig:cores}, Table~\ref{tab:cores}). ML-KEM is slower with every number of cores, by \AzTLossLo{} to \AzTLossHi\,\%,
+(Fig.~\ref{fig:cores}, Table~\ref{tab:cores}). With the default collector ML-KEM is slower with every number of cores, by \AzTLossLo{} to \AzTLossHi\,\%,
 although with 16 cores the reader uses only \AzTSixteenCores{} of them. That is the unsaturated deficit first
 seen in \lab{Native-GET}, and two explanations were registered. The first is the language runtime:
 the reader is held back by its own scheduling before its cores are busy. The data supports it:
@@ -1632,8 +1632,10 @@ manifest is a separate S3 object in our design, it also doubles the number of st
 write requests, which matters under per-request billing and for inventory scans. Carrying the
 manifest in the object's own metadata, as the Amazon S3 Encryption Client does by
 default~\cite{s3ec}, would avoid the second object. Amazon S3 limits user-defined metadata to
-2\,KB per object~\cite{s3metadata}: our JSON manifests for ML-KEM and both hybrids
-(\RevMetaMLKEM--\RevMetaStudyHybrid\,bytes) reach that limit or exceed it, since the metadata key counts towards it as well, whereas a binary
+2\,KB per object, counting keys and values~\cite{s3metadata}. Our JSON manifest for ML-KEM
+(\RevMetaMLKEM\,bytes) leaves almost no room under 2{,}048 bytes, and less for long object keys,
+which the manifest embeds; those of both hybrids (\RevMetaXwing--\RevMetaStudyHybrid\,bytes) exceed
+it. A binary
 manifest (a 1{,}088-byte ciphertext and a few hundred bytes of context) would fit, provided the
 store accepts binary metadata values or the client pays the base64 expansion once more in the
 header. Our storage results therefore describe a two-object, JSON-manifest design, which we
@@ -1887,7 +1889,7 @@ interpreter lock made no measurable difference.
 
 The cost that does not depend on the implementation is ML-KEM's
 1{,}088-byte ciphertext: \RevMetaIntrinsic{} bytes more per object than an X25519 key, or
-\RevMetaExtraMLKEM{} more in a JSON/base64 manifest, which leaves such a manifest no room under the
+\RevMetaExtraMLKEM{} more in a JSON/base64 manifest, which leaves such a manifest almost no room under the
 2\,KB that Amazon S3 allows for user-defined metadata (Section~\ref{sec:metadata}). For hybrids
 there is in addition a client-CPU increment under saturation. RSA is the poor choice: its
 private-key operation makes small-object reads CPU-bound, at \RevRsaGetLo--\RevRsaGetHi{} of
