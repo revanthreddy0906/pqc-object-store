@@ -126,10 +126,11 @@ carries through the data path (Section~\ref{sec:related}, Table~\ref{tab:gap}).
 The thesis of this paper is the following. Replacing X25519 by per-object ML-KEM lowered
 throughput where a resource that ML-KEM uses more of was exhausted. That resource was nearly always
 the client's CPU, and once a 1\,Gbit/s link. The size of the loss at a saturated client depended on
-the implementation and not on the algorithm alone: it ranged from no measurable loss
+the implementation and not on the algorithm alone: it ranged from equivalence within $\pm$2\,\%
 (\AudBindReleasedRatio{} and \AzUDirectEcdh{} of X25519's throughput on two testbeds, the Python
 client calling liboqs through one foreign call) through \RevHotDeficit--\ArmHotDeficit\,\% (the same
-client through the standard binding) to \AudNOneMlkemDeficit\,\% (a native Go reader on one core).
+client through the standard binding) to \AzVStdLoss--\AudNOneMlkemDeficit\,\% (a native Go reader on
+one core, on two testbeds).
 The cost that every implementation pays is storage: a larger ciphertext with every object. The
 observations that do not fit this picture are collected in Section~\ref{sec:anomalies}.
 
@@ -1265,7 +1266,7 @@ is \emph{cheaper} than X25519's exchange (Table~\ref{tab:ke}).
 
 Table~\ref{tab:model} applies the identity of
 Section~\ref{sec:cpumethod} to 64\,KiB GET. At 500 workers, where the post-quantum modes and
-X25519 use the same number of cores to within 0.1, the inverse CPU ratio matches the observed
+X25519 use the same number of cores to within 0.2, the inverse CPU ratio matches the observed
 throughput ratio of ML-KEM and of both hybrids to within \RevModelErrHot{} percentage points on
 both architectures, and that of RSA-4096, which needs more than twice the CPU, to within
 \RevModelErrHotRsa. At 128 workers the costlier mode uses more cores, throughput holds, and the
@@ -1276,7 +1277,7 @@ difference in client CPU: ML-KEM needs \RevHotCpuDelta\,\textmu s more per reque
 on x86 (of \RevHotCpuPerRequest\,ms) and \ArmHotCpuDelta\,\textmu s more on ARM.
 
 \begin{table}[!htbp]
-\caption{CPU accounting on 64\,KiB GET: the inverse ratio of client CPU per request (column ``Implied by CPU'', computed from the same runs, so not a prediction in the statistical sense) against the observed throughput ratio to X25519 (\lab{Primary-x86} and \lab{Primary-ARM})}
+\caption{CPU accounting on 64\,KiB GET: the inverse ratio of client CPU per request (column ``Implied by CPU'', computed from the same runs, so not a prediction in the statistical sense) against the observed throughput ratio to X25519 (\lab{Primary-x86} and \lab{Primary-ARM}); ``Error'' is the implied minus the observed ratio, in percentage points}
 \label{tab:model}
 \centering\footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -1446,7 +1447,7 @@ algorithm within the Python client (Table~\ref{tab:libraries}). The registered c
 ML-KEM-768 from two libraries, each reached through one call (liboqs and OpenSSL), with X25519 from two
 libraries (OpenSSL and libsodium). All four ratios lie between \AzUPairLo{} and \AzUPairHi; none
 is a deficit, and all are equivalent within $\pm$2\,\%. The binding, in the same experiment, is at
-\AzUBindingEcdh. A small cost remains in the OpenSSL variant, whose interval \AzUOpensslEcdhCI{} excludes 1.
+\AzUBindingEcdh. A small cost remains: the intervals of both one-call variants exclude 1 (\AzUDirectEcdhCI{} and \AzUOpensslEcdhCI).
 
 \begin{table*}[!htbp]
 \caption{\lab{Libraries}: key-establishment time at one worker, and throughput and client CPU per request relative to X25519 from OpenSSL in the saturated cell (90\,\% intervals, ten repetitions). ``Equivalent at'' gives the tighter of $\pm$2\,\% and $\pm$5\,\% at which the pair is equivalent (unadjusted).}
@@ -1483,7 +1484,7 @@ transfer to the standard construction in this client, where it was tested.
 \end{table}
 
 One core is an artificial limit, so \lab{Native-Cores} gives the reader 1 to 16 cores
-(Fig.~\ref{fig:cores}, Table~\ref{tab:cores}). ML-KEM is slower at every size, by \AzTLossLo{} to \AzTLossHi\,\%,
+(Fig.~\ref{fig:cores}, Table~\ref{tab:cores}). ML-KEM is slower with every number of cores, by \AzTLossLo{} to \AzTLossHi\,\%,
 although with 16 cores the reader uses only \AzTSixteenCores{} of them. That is the unsaturated deficit first
 seen in \lab{Native-GET}, and two explanations were registered. The first is the language runtime:
 the reader is held back by its own scheduling before its cores are busy. The data supports it:
@@ -1632,7 +1633,7 @@ write requests, which matters under per-request billing and for inventory scans.
 manifest in the object's own metadata, as the Amazon S3 Encryption Client does by
 default~\cite{s3ec}, would avoid the second object. Amazon S3 limits user-defined metadata to
 2\,KB per object~\cite{s3metadata}: our JSON manifests for ML-KEM and both hybrids
-(\RevMetaMLKEM--\RevMetaStudyHybrid\,bytes) are at or above that limit, whereas a binary
+(\RevMetaMLKEM--\RevMetaStudyHybrid\,bytes) reach that limit or exceed it, since the metadata key counts towards it as well, whereas a binary
 manifest (a 1{,}088-byte ciphertext and a few hundred bytes of context) would fit, provided the
 store accepts binary metadata values or the client pays the base64 expansion once more in the
 header. Our storage results therefore describe a two-object, JSON-manifest design, which we
@@ -1886,7 +1887,7 @@ interpreter lock made no measurable difference.
 
 The cost that does not depend on the implementation is ML-KEM's
 1{,}088-byte ciphertext: \RevMetaIntrinsic{} bytes more per object than an X25519 key, or
-\RevMetaExtraMLKEM{} more in a JSON/base64 manifest, which puts such a manifest at or above the
+\RevMetaExtraMLKEM{} more in a JSON/base64 manifest, which leaves such a manifest no room under the
 2\,KB that Amazon S3 allows for user-defined metadata (Section~\ref{sec:metadata}). For hybrids
 there is in addition a client-CPU increment under saturation. RSA is the poor choice: its
 private-key operation makes small-object reads CPU-bound, at \RevRsaGetLo--\RevRsaGetHi{} of
