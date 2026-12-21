@@ -220,6 +220,7 @@ def batch_n(path: Path, out: Path, results: Path, m: Macros) -> None:
         cells[(r["gomaxprocs"], r["workers"])].setdefault(r["mode"], {})[rep] = r
     rows, table = [], []
     m.add("AudNRuns", len(records))
+    m.add("AudNRequests", f"{sum(r['requests'] for r in records) / 1e6:.1f}")
     m.add("AudNFailures", num(sum(r["failures"] for r in records)))
     m.add("AudNGo", records[0]["go"].replace("go", ""))
     for (cores, workers), tag in (((1, 128), "One"), ((16, 128), "Mid"), ((16, 500), "Hot")):

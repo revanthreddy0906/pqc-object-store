@@ -202,8 +202,10 @@ def macro_numbers(d: dict, m: Macros) -> None:
     m.add("AzRuns", num(t["runs"]))
     m.add("AzNativeRuns", num(t["native_runs"]))
     m.add("AzRequests", f"{t['requests'] / 1e6:.1f}")
-    confirmatory = float(earlier_macros()["RevAllRequests"])
-    m.add("AzTotalRequests", num(math.floor(confirmatory + t["requests"] / 1e6)))
+    # All pre-registered experiments: confirmatory campaign, follow-ups (Python and native), Azure.
+    earlier = earlier_macros()
+    registered = sum(float(earlier[k]) for k in ("RevAllRequests", "AudRequests", "AudNRequests"))
+    m.add("AzTotalRequests", num(math.floor(registered + t["requests"] / 1e6)))
     m.add("AzFailures", num(t["failures"]))
     m.add("AzStalls", num(t["stalls"]))
 
